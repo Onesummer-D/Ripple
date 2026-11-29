@@ -108,7 +108,7 @@ beforeAll(async () => {
   const historyStorage = createReadOnlyAnalysisHistoryService()
   const historyService = {
     capture: (...args: Parameters<typeof historyStorage.capture>) => historyFailure
-      ? Promise.reject(new Error('history-storage-unavailable'))
+      ? Promise.reject(new Error(historyFailure === 'invalid' ? 'history-storage-invalid' : 'history-storage-unavailable'))
       : historyStorage.capture(...args),
     list: (...args: Parameters<typeof historyStorage.list>) => historyStorage.list(...args),
   }

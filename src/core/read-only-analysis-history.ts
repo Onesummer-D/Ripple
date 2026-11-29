@@ -144,6 +144,8 @@ async function withLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
 async function save(v: ReadOnlyAnalysisVerified) {
   return withLock(GLOBAL_LOCK_KEY, () => withLock(v.summary.projectId, async () => {
     const identity = fromVerified(v)
+    const storageRoot = paths(identity.projectId).root
+    const existingBytes = storageBytes(storageRoot)
     const recordId = readOnlyAnalysisRecordId(identity)
     const existing = readRecords(identity.projectId).find(record => record.recordId === recordId)
     if (existing) return { status: 'saved' as const, record: existing, deduplicated: true }
@@ -152,7 +154,6 @@ async function save(v: ReadOnlyAnalysisVerified) {
     const bytes = Buffer.from(JSON.stringify(record) + '\n', 'utf8')
     if (bytes.length > READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES) throw new Error('history-storage-limit')
     const { root, directory } = paths(identity.projectId)
-    const existingBytes = storageBytes(root)
     if (existingBytes + bytes.length > READ_ONLY_ANALYSIS_HISTORY_MAX_BYTES) throw new Error('history-storage-limit')
     fs.mkdirSync(root, { recursive: true, mode: 0o700 }); assertDir(root)
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 }); assertDir(directory)
