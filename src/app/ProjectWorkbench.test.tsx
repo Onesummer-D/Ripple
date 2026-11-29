@@ -73,6 +73,29 @@ afterEach(() => {
 })
 
 describe('Read-only project analysis', () => {
+  it.each([
+    [true, false, 'HEAD 变化、Tree 相同'],
+    [false, true, 'HEAD 相同、Tree 变化'],
+    [true, true, 'HEAD 与 Tree 均变化'],
+    [false, false, 'HEAD 与 Tree 均相同'],
+  ])('binds comparison weight independently for %s', async (headChanged, treeChanged) => {
+    const records = [
+      { schemaVersion: 'ripple/read-only-analysis-history/v1', recordId: 'record-a', capturedAt: '2026-11-24T01:00:00Z', projectId: 'project:one', repository: 'fixture/repo', gitHead: 'a'.repeat(40), rootTree: '1'.repeat(40), sourceDigest, graphDigest, mappingCount: 2, unresolvedCount: 1, hostReceiptStatus: 'verified', producerEvidenceStatus: 'available-producer-evidence' },
+      { schemaVersion: 'ripple/read-only-analysis-history/v1', recordId: 'record-b', capturedAt: '2026-11-25T01:00:00Z', projectId: 'project:one', repository: 'fixture/repo', gitHead: headChanged ? 'b'.repeat(40) : 'a'.repeat(40), rootTree: treeChanged ? '2'.repeat(40) : '1'.repeat(40), sourceDigest, graphDigest, mappingCount: 2, unresolvedCount: 1, hostReceiptStatus: 'verified', producerEvidenceStatus: 'available-producer-evidence' },
+    ]
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.startsWith('/__ripple/api/project/read-only-history?')) return Promise.resolve(Response.json({ schemaVersion: 'ripple/read-only-analysis-history/v1', projectId: 'project:one', records }))
+      throw new Error(`Unexpected URL: ${url}`)
+    }))
+    render(<ReadOnlyAnalysisPanel projectId="project:one" sourceDigest={sourceDigest} opening={false} />)
+    const readOnly = within(screen.getByTestId('read-only-analysis-panel'))
+    await waitFor(() => expect(readOnly.getAllByRole('checkbox')).toHaveLength(2))
+    fireEvent.click(readOnly.getAllByRole('checkbox')[0])
+    fireEvent.click(readOnly.getAllByRole('checkbox')[1])
+    expect(readOnly.getByTestId('history-delta-head').classList.contains('is-changed')).toBe(headChanged)
+    expect(readOnly.getByTestId('history-delta-tree').classList.contains('is-changed')).toBe(treeChanged)
+  })
+
   it('distinguishes history loading from empty history and rejects malformed protocol data', async () => {
     const pending = deferred()
     vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -188,3 +211,4 @@ describe('Read-only project analysis', () => {
     expect(panel().queryByText(graphDigest)).toBeNull()
   })
 })
+
