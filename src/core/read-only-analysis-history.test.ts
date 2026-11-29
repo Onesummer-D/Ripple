@@ -127,7 +127,9 @@ describe('read-only analysis history v1', () => {
     writePaddedRecord(root, 'other-project', 0, READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES + 1)
     const oversizedDirectory = path.join(root, 'read-only-analysis-history', createHash('sha256').update('other-project').digest('hex'))
     const oversizedFile = fs.readdirSync(oversizedDirectory).find(name => name.endsWith('.json'))!
-    expect(fs.statSync(path.join(oversizedDirectory, oversizedFile)).size).toBeGreaterThan(READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES)
+    const oversizedPath = path.join(oversizedDirectory, oversizedFile)
+    fs.truncateSync(oversizedPath, READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES + 1)
+    expect(fs.statSync(oversizedPath).size).toBeGreaterThan(READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES)
     const service = createReadOnlyAnalysisHistoryService()
     expect(() => service.list('other-project')).toThrow('history-record-corrupt')
     await expect(service.capture(verified('target-project', 'f'.repeat(64), 'e'.repeat(64)))).rejects.toThrow('history-record-corrupt')
