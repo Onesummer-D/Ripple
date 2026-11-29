@@ -121,6 +121,36 @@ describe('read-only analysis history v1', () => {
     expect(recordSize).toBeLessThan(READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES)
   })
 
+  it('rejects an oversized record in another project before capture', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
+    process.env.RIPPLE_WORKBENCH_STATE_DIR = root
+    writePaddedRecord(root, 'other-project', 0, READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES + 1)
+    const service = createReadOnlyAnalysisHistoryService()
+    await expect(service.capture(verified('target-project', 'f'.repeat(64), 'e'.repeat(64)))).rejects.toThrow('history-record-corrupt')
+    expect(service.list('target-project')).toEqual([])
+    expect(fs.readdirSync(path.join(root, 'read-only-analysis-history'))).toHaveLength(1)
+  })
+
+  it('serializes cross-project capacity checks and releases the global lock after rejection', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
+    process.env.RIPPLE_WORKBENCH_STATE_DIR = root
+    const recordSize = 57_063
+    for (const [projectId, count] of [['capacity-a', 100], ['capacity-b', 100], ['capacity-c', 94]] as const) {
+      for (let index = 0; index < count; index += 1) writePaddedRecord(root, projectId, index, recordSize)
+    }
+    const service = createReadOnlyAnalysisHistoryService()
+    const results = await Promise.allSettled([
+      service.capture(verified('capacity-d', 'd'.repeat(64), '1'.repeat(64))),
+      service.capture(verified('capacity-e', 'e'.repeat(64), '2'.repeat(64))),
+    ])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter(result => result.status === 'rejected' && result.reason instanceof Error && result.reason.message === 'history-storage-limit')).toHaveLength(1)
+    const directory = path.join(root, 'read-only-analysis-history', createHash('sha256').update('capacity-c').digest('hex'))
+    const removable = fs.readdirSync(directory).find(name => name.endsWith('.json'))!
+    fs.rmSync(path.join(directory, removable))
+    await expect(service.capture(verified('capacity-f', 'f'.repeat(64), '3'.repeat(64)))).resolves.toMatchObject({ deduplicated: false })
+  })
+
   it('ignores only regular service temp files left by an interrupted write', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
     process.env.RIPPLE_WORKBENCH_STATE_DIR = root

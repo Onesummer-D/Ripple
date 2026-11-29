@@ -56,7 +56,7 @@ let project: ReturnType<typeof fixture>
 let drift: ReturnType<typeof fixture>
 let registry: Map<string, Registration>
 let lookups = 0
-let historyFailure = false
+let historyFailure: boolean | 'invalid' = false
 
 beforeAll(async () => {
   project = fixture('registered-project')
@@ -182,6 +182,22 @@ describe('registered read-only analysis over HTTP', () => {
     expect(history.status).toBe(200)
     expect((await history.json()).records).toHaveLength(1)
   }, 90_000)
+
+  it('returns only an error code for both storage conflict and unavailable failures', async () => {
+    for (const [code, status] of [['history-storage-invalid', 409], ['history-storage-unavailable', 503]] as const) {
+      historyFailure = code === 'history-storage-invalid' ? 'invalid' : true
+      try {
+        const response = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
+          method: 'POST', headers: { 'content-type': 'application/json', origin },
+          body: JSON.stringify({ projectId: project.expected.projectId }),
+        })
+        expect(response.status).toBe(status)
+        expect(await response.json()).toEqual({ code })
+      } finally {
+        historyFailure = false
+      }
+    }
+  })
 
   it('does not leak proof fields when history storage fails', async () => {
     historyFailure = true
