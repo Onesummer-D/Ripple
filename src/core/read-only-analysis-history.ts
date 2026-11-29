@@ -73,6 +73,7 @@ function storageBytes(root: string): number {
       assertRecordName(recordEntry.name)
       const recordStat = fs.lstatSync(recordPath)
       if (recordStat.isSymbolicLink() || !recordStat.isFile()) throw new Error('history-storage-invalid')
+      if (recordStat.size > READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES) throw new Error('history-record-corrupt')
       total += recordStat.size
     }
   }

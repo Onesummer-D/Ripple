@@ -121,6 +121,37 @@ describe('read-only analysis history v1', () => {
     expect(recordSize).toBeLessThan(READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES)
   })
 
+  it('rejects an oversized formal record in another project before accepting a capture', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
+    process.env.RIPPLE_WORKBENCH_STATE_DIR = root
+    const service = createReadOnlyAnalysisHistoryService()
+    writePaddedRecord(root, 'oversized-project-a', 700, READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES + 2)
+    const oversizedDirectory = path.join(root, 'read-only-analysis-history', createHash('sha256').update('oversized-project-a').digest('hex'))
+    const oversizedFile = fs.readdirSync(oversizedDirectory).find(name => name.endsWith('.json'))!
+    expect(fs.statSync(path.join(oversizedDirectory, oversizedFile)).size).toBe(READ_ONLY_ANALYSIS_HISTORY_MAX_RECORD_BYTES + 1)
+    await expect(service.capture(verified('oversized-project-b', '1'.repeat(64), '2'.repeat(64)))).rejects.toThrow('history-record-corrupt')
+    expect(() => service.list('oversized-project-a')).toThrow('history-record-corrupt')
+    expect(service.list('oversized-project-b')).toEqual([])
+  })
+
+  it('rejects concurrent captures from different projects at a global capacity boundary', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
+    process.env.RIPPLE_WORKBENCH_STATE_DIR = root
+    const historyRoot = path.join(root, 'read-only-analysis-history')
+    const owner = path.join(historyRoot, createHash('sha256').update('capacity-owner').digest('hex'))
+    fs.mkdirSync(owner, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(path.join(owner, '.record-123e4567-e89b-42d3-a456-426614174000.tmp'), Buffer.alloc(READ_ONLY_ANALYSIS_HISTORY_MAX_BYTES - 256), { mode: 0o600 })
+    const service = createReadOnlyAnalysisHistoryService()
+    const results = await Promise.allSettled([
+      service.capture(verified('capacity-race-a', '3'.repeat(64), '4'.repeat(64))),
+      service.capture(verified('capacity-race-b', '5'.repeat(64), '6'.repeat(64))),
+    ])
+    expect(results.every(result => result.status === 'rejected')).toBe(true)
+    expect(results.map(result => result.status === 'rejected' ? result.reason.message : '')).toEqual(['history-storage-limit', 'history-storage-limit'])
+    expect(service.list('capacity-race-a')).toEqual([])
+    expect(service.list('capacity-race-b')).toEqual([])
+  })
+
   it('ignores only regular service temp files left by an interrupted write', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ripple-history-')); roots.push(root)
     process.env.RIPPLE_WORKBENCH_STATE_DIR = root
