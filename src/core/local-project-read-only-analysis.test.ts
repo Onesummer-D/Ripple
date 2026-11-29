@@ -56,6 +56,7 @@ let project: ReturnType<typeof fixture>
 let drift: ReturnType<typeof fixture>
 let registry: Map<string, Registration>
 let lookups = 0
+let historyFailure = false
 
 beforeAll(async () => {
   project = fixture('registered-project')
@@ -104,11 +105,18 @@ beforeAll(async () => {
   symlinkSync(project.root, checkoutLink, process.platform === 'win32' ? 'junction' : 'dir')
   override(redirected.expected.projectId, { checkoutRoot: checkoutLink })
 
+  const historyStorage = createReadOnlyAnalysisHistoryService()
+  const historyService = {
+    capture: (...args: Parameters<typeof historyStorage.capture>) => historyFailure
+      ? Promise.reject(new Error('history-storage-unavailable'))
+      : historyStorage.capture(...args),
+    list: (...args: Parameters<typeof historyStorage.list>) => historyStorage.list(...args),
+  }
   server = await createServer({ configFile: false, logLevel: 'silent',
     plugins: [localProjectApiPlugin({ readOnlyAnalysisHost: { resolveProject(projectId) {
       lookups += 1
       return registry.get(projectId)
-    } }, readOnlyAnalysisHistory: createReadOnlyAnalysisHistoryService() })],
+    } }, readOnlyAnalysisHistory: historyService })],
     server: { host: '127.0.0.1', port: 0 },
   })
   await server.listen()
@@ -174,6 +182,20 @@ describe('registered read-only analysis over HTTP', () => {
     expect(history.status).toBe(200)
     expect((await history.json()).records).toHaveLength(1)
   }, 90_000)
+
+  it('does not leak proof fields when history storage fails', async () => {
+    historyFailure = true
+    try {
+      const response = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
+        method: 'POST', headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify({ projectId: project.expected.projectId }),
+      })
+      expect(response.status).toBe(503)
+      expect(await response.json()).toEqual({ code: 'history-storage-unavailable' })
+    } finally {
+      historyFailure = false
+    }
+  })
 
   it('rejects method, origin, query and caller-supplied authority before registry lookup', async () => {
     const before = lookups

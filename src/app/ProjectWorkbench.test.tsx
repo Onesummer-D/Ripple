@@ -113,6 +113,8 @@ describe('Read-only project analysis', () => {
     fireEvent.click(readOnly.getAllByRole('checkbox')[0])
     fireEvent.click(readOnly.getAllByRole('checkbox')[1])
     expect(readOnly.getByTestId('read-only-analysis-comparison').textContent).toContain('Git HEAD：已变化')
+    expect(readOnly.getByTestId('read-only-analysis-comparison').querySelectorAll('.is-changed').length).toBeGreaterThan(0)
+    expect(readOnly.getByTestId('read-only-analysis-comparison').querySelectorAll('.is-count-delta').length).toBe(1)
     fireEvent.click(readOnly.getAllByText('展开版本身份')[0])
     expect(readOnly.getAllByRole('button', { name: '复制SourceDigest' })).toHaveLength(2)
   })
