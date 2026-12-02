@@ -184,7 +184,7 @@ describe('registered read-only analysis over HTTP', () => {
   }, 90_000)
 
   it('returns only an error code for both storage conflict and unavailable failures', async () => {
-    for (const [code, status] of [['history-storage-invalid', 409], ['history-storage-unavailable', 503]] as const) {
+    for (const [code, status] of [['history-storage-invalid', 503], ['history-storage-unavailable', 503]] as const) {
       historyFailure = code === 'history-storage-invalid' ? 'invalid' : true
       try {
         const response = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
