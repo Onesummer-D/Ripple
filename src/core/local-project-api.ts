@@ -336,7 +336,7 @@ async function handle(
       const corrupt = message === 'history-record-corrupt'
       const invalid = message === 'history-storage-invalid'
       const code = conflict ? 'history-record-conflict' : limit ? 'history-storage-limit' : corrupt ? 'history-record-corrupt' : invalid ? 'history-storage-invalid' : 'history-storage-unavailable'
-      return json(response, conflict || corrupt ? 409 : 503, { code, hostReceiptStatus: 'verified', producerEvidenceStatus: 'available-producer-evidence' })
+      return json(response, conflict || corrupt ? 409 : 503, { code })
     }
   }
   if (url.pathname === '/__ripple/api/project/read-only-history') {

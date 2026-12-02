@@ -45,7 +45,7 @@ History is stored below the server-controlled read-only-analysis-history directo
 
 Each record is written to a unique temporary file opened with exclusive creation and mode 0600, flushed, then atomically renamed into place. A failed write cannot be listed as a successful record. An orphan temporary file is recognized only when it is a regular file named `.record-<UUID>.tmp`; it is ignored as a record but counted toward the global 16 MiB limit. Malformed temporary names, symlinks, junctions, and non-regular files fail with history-storage-invalid. Reads verify regular-file type, schema, recordId recomputation, and byte length before parsing.
 
-Limits are fixed at 64 KiB per record, 100 records per project, and 16 MiB for the complete history root. The service refuses a new record with history-storage-limit and preserves existing records. Concurrent captures for the same project are serialized. Different projects may proceed independently.
+Limits are fixed at 64 KiB per record, 100 records per project, and 16 MiB for the complete history root. The service refuses a new record with history-storage-limit and preserves existing records. A single in-process global write lock serializes capacity checks and writes across projects within one Node service process. This is not a distributed lock when multiple Node processes share a storage root.
 
 Startup and every read tolerate a missing history root by treating it as empty. A malformed existing record is a hard error for that record request. Restart does not clear records.
 
