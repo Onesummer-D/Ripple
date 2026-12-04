@@ -23,6 +23,10 @@ jobs:
           token: ${{ secrets.BOLT_REPO_TOKEN }}
           path: bolt-source
           persist-credentials: false
+      - name: Verify Bolt checkout ref
+        env:
+          EXPECTED_BOLT_SHA: ${{ env.BOLT_REPO_REF }}
+        run: test "$(git -C "$GITHUB_WORKSPACE/bolt-source" rev-parse HEAD)" = "$EXPECTED_BOLT_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
