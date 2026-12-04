@@ -42,6 +42,10 @@ jobs:
           token: ${{ secrets.BOLT_REPO_TOKEN }}
           path: qingye-source
           persist-credentials: false
+      - name: Verify Qingye checkout ref
+        env:
+          EXPECTED_QINGYE_SHA: ${{ env.QINGYE_FIXED_SHA }}
+        run: test "$(git -C "$GITHUB_WORKSPACE/qingye-source" rev-parse HEAD)" = "$EXPECTED_QINGYE_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

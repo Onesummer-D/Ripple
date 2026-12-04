@@ -23,6 +23,10 @@ jobs:
           token: ${{ secrets.BOLT_REPO_TOKEN }}
           path: bolt-source
           persist-credentials: false
+      - name: Verify Bolt checkout ref
+        env:
+          EXPECTED_BOLT_SHA: ${{ env.BOLT_REPO_REF }}
+        run: test "$(git -C "$GITHUB_WORKSPACE/bolt-source" rev-parse HEAD)" = "$EXPECTED_BOLT_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -40,8 +44,10 @@ jobs:
         run: docker info --format '{{.ServerVersion}}'
       - name: Warm the supported preview runtime image
         run: docker pull node:22-bookworm-slim
+      - name: Prepare and smoke-test the isolated browser runtime
+        run: bash scripts/prepare-browser-verification.sh
       - name: Verify the real Bolt project through the Ripple workbench
-        run: npm run test:browser
+        run: npm run test:browser -- e2e/project-workbench.spec.ts --grep "runs the Bolt shared TEXT workflow"
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ripple-acceptance/playwright-browsers
           RIPPLE_BOLT_PROJECT: ${{ github.workspace }}/bolt-source

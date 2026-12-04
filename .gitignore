@@ -2,6 +2,7 @@ node_modules/
 dist/
 .vite/
 test-results/
+.tmp/
 
 .env
 .env.*
@@ -11,3 +12,4 @@ playwright-report/
 coverage/
 *.log
 
+acceptance-artifacts/
