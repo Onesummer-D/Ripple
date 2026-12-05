@@ -1,0 +1,114 @@
+{
+  "document": "m3-ac62-ac64-status-matrix",
+  "version": "m3-evidence-diagnostics/v1",
+  "owner": "D",
+  "status": "evidence-only",
+  "baseline": {
+    "commit": "d066bf8044166faf0ca0b063ed1bdc9d2825e2aa",
+    "source": "B v5 frozen evidence"
+  },
+  "counts": {
+    "AC6_2": {
+      "total": 123,
+      "strictCovered": 34,
+      "unproven": 89,
+      "classification": {
+        "unsafeOldAssociation": 51,
+        "validSemanticCandidate": 13,
+        "unsupportedUnknown": 25,
+        "implementationRegression": 0
+      },
+      "rowLevelStatus": "evidence-unavailable",
+      "reason": "current B archive has summary and coverage detail but no complete original row ID/source list"
+    },
+    "AC6_4": {
+      "total": 147,
+      "strictAnchored": 34,
+      "unknown": 113,
+      "rowLevelStatus": "partial-evidence",
+      "reason": "pair objects are readable, but original B row ID field is absent; four-pair independent sample is separately preserved"
+    }
+  },
+  "classificationContract": {
+    "AC6_2": [
+      "unsafe-old-association",
+      "valid-semantic-candidate",
+      "unsupported-unknown",
+      "implementation-regression",
+      "evidence-unavailable"
+    ],
+    "AC6_4": [
+      "strict-anchored",
+      "unknown",
+      "evidence-unavailable"
+    ],
+    "displayStates": [
+      "source-proven",
+      "runtime-observed",
+      "semantic-candidate",
+      "unknown",
+      "not-proven",
+      "evidence-unavailable"
+    ],
+    "notProvenRule": "diagnostic display only; never write to Graph certainty"
+  },
+  "evidenceSources": [
+    {
+      "path": "b11-v5-final34d2.json",
+      "sha256": "859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a",
+      "available": [
+        "AC6.2 detail",
+        "AC6.4 anchoredConsumerPairs",
+        "AC6.4 uncoveredConsumerPairs",
+        "Graph stats"
+      ],
+      "missing": [
+        "complete AC6.2 row IDs",
+        "AC6.2 per-row source anchors",
+        "original B row identity field"
+      ]
+    },
+    {
+      "path": "b11-ac64-four-pair-evidence.json",
+      "sha256": "6ed373f5548187745d22cd71dd19fc06d1e5117ef9d7dbe03d9a626f1a80a548",
+      "available": [
+        "four independently recorded AC6.4 samples"
+      ],
+      "missing": [
+        "remaining 143 pair records"
+      ]
+    },
+    {
+      "path": "b11-v5-comparison.json",
+      "sha256": "dee8e9a09ba830cc463ee2bd1ace0d545dce8f2e70c604a75dccd2876cf5ac1f",
+      "available": [
+        "version comparison summary"
+      ],
+      "missing": [
+        "row-level evidence"
+      ]
+    }
+  ],
+  "records": {
+    "AC6_2": {
+      "materialized": false,
+      "rowIdField": null,
+      "status": "evidence-unavailable",
+      "doNotInferFromCount": true
+    },
+    "AC6_4": {
+      "materialized": false,
+      "rawPairCount": 147,
+      "rowIdField": null,
+      "strictAnchoredCount": 34,
+      "unknownCount": 113,
+      "status": "partial-evidence"
+    }
+  },
+  "boundaries": {
+    "graphDigestChanged": false,
+    "candidateScopeVerificationApprovalApplyRollbackTouched": false,
+    "CProjectionImplementedByD": false
+  },
+  "final": "D evidence contract ready; row-level evidence completion pending B"
+}
