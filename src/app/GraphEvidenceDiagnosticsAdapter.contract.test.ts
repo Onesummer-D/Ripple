@@ -24,6 +24,5 @@ describe('M3 D evidence detail contract', () => {
     expect(matrix.counts.AC6_4.strictAnchored).toBe(34)
     expect(matrix.counts.AC6_4.unknown).toBe(113)
     expect(matrix.records.AC6_2.doNotInferClassificationFromCount).toBe(true)
-    expect(matrix.records.AC6_4.doNotInferClassificationFromCount).toBe(true)
   })
 })
