@@ -42,10 +42,13 @@ describe('Graph evidence C-to-F adapter', () => {
       { relationId: 'unknown:accent', ac: 'AC6.4', kind: 'consumer-pair', from: 'campaign.hero.title', to: 'ContactHeader' },
     ])
     expect(result.status).toBe('ok')
-    expect(result.records.map(record => record.classification)).toEqual(['source-proven', 'semantic-candidate', 'unknown'])
-    expect(result.records[0].evidenceState).toBe('missing')
-    expect(result.records[0]).not.toHaveProperty('trusted')
-    expect(result.records[0]).not.toHaveProperty('authorizationEligible')
+    expect(result.records.find(record => record.id === 'evidence:reads:accent')?.classification).toBe('source-proven')
+    expect(result.records.find(record => record.id === 'evidence:uses:accent')?.classification).toBe('semantic-candidate')
+    expect(result.records.find(record => record.id === 'evidence:unknown:accent')?.classification).toBe('unknown')
+    const sourceProven = result.records.find(record => record.id === 'evidence:reads:accent')!
+    expect(sourceProven.evidenceState).toBe('missing')
+    expect(sourceProven).not.toHaveProperty('trusted')
+    expect(sourceProven).not.toHaveProperty('authorizationEligible')
   })
 
   it('downgrades runtime and unavailable states instead of inventing proof', () => {
@@ -57,7 +60,7 @@ describe('Graph evidence C-to-F adapter', () => {
     ])
     const result = adaptSourceGraphEvidenceForDiagnostics(value, projection)
     expect(result.status).toBe('ok')
-    const runtime = result.records.find(record => record.source?.relationId === 'reads:accent')!
+    const runtime = result.records.find(record => record.id === 'evidence:reads:accent')!
     expect(runtime.classification).toBe('not-proven')
     expect(runtime.reason).toContain('runtime-observed-is-not-static-proof')
   })
