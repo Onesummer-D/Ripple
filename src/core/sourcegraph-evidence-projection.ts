@@ -44,6 +44,11 @@ export interface SourceGraphEvidenceProjection {
   errors: readonly string[]
 }
 
+/**
+ * Content-evidence projection only. A successful result is not a Host Receipt,
+ * Producer Evidence, Runtime Identity, Verification, or authorization proof.
+ */
+
 const DISPLAY_STATUSES: readonly EvidenceDisplayStatus[] = [
   'source-proven', 'runtime-observed', 'semantic-candidate', 'unknown', 'not-proven', 'evidence-unavailable',
 ]
@@ -108,6 +113,21 @@ function mappingForSourceRef(mappings: readonly GraphSourceMapping[], sourceRef:
   return mappings.find(mapping => mapping.sourceRef === sourceRef)
 }
 
+function mappingAssociatesWithEdge(graph: GraphDigestV2, edge: GraphEdge, mapping: GraphSourceMapping): string | undefined {
+  const anchor = graph.edges.find(candidate => candidate.id === mapping.sourceAnchorRelationId)
+  if (!anchor) return 'source-anchor-missing'
+  const anchorFrom = graph.nodes.find(node => node.id === anchor.from)
+  if (!anchorFrom || anchorFrom.kind !== 'file') return 'source-anchor-endpoint-mismatch'
+  if (anchor.kind !== 'reads' || anchor.certainty !== 'source-proven' || anchor.to !== mapping.graphNodeId || !anchor.sourceUse || !sameSourceUse(anchor.sourceUse, mapping.sourceUse)) {
+    return 'source-anchor-mismatch'
+  }
+  // A source-proven reads edge is the exact source anchor. Other relation
+  // kinds may use the mapping only when they explicitly touch that token-use.
+  if (edge.kind === 'reads') return edge.id === anchor.id ? undefined : 'source-edge-mismatch'
+  if (edge.from !== mapping.graphNodeId && edge.to !== mapping.graphNodeId) return 'source-edge-unrelated'
+  return undefined
+}
+
 function baseEntry(edge: GraphEdge, input: SourceGraphEvidenceInput | undefined): SourceGraphEvidenceDiagnostic {
   return {
     id: `evidence:${edge.id}`,
@@ -144,8 +164,10 @@ export function projectSourceGraphEvidence(graph: GraphDigestV2, inputs: readonl
   if (!Array.isArray(inputs)) return { status: 'rejected', entries: [], errors: ['evidence-inputs-invalid'] }
   const errors: string[] = []
   const byEdge = new Map<string, SourceGraphEvidenceInput>()
+  const graphEdgeIds = new Set(graph.edges.map(edge => edge.id))
   for (const input of inputs) {
     if (!validInput(input)) { errors.push('evidence-input-invalid'); continue }
+    if (!graphEdgeIds.has(input.edgeId)) { errors.push(`unknown-edge:${input.edgeId}`); continue }
     if (byEdge.has(input.edgeId)) errors.push(`duplicate-evidence:${input.edgeId}`)
     byEdge.set(input.edgeId, input)
   }
@@ -167,6 +189,8 @@ export function projectSourceGraphEvidence(graph: GraphDigestV2, inputs: readonl
       if (mapping) {
         if (input.sourceAnchorRelationId !== mapping.sourceAnchorRelationId) return unavailable(entry, 'source-anchor-mismatch')
         if (!input.sourceUse || !sameSourceUse(input.sourceUse, mapping.sourceUse)) return unavailable(entry, 'source-offset-mismatch')
+        const associationError = mappingAssociatesWithEdge(graph, edge, mapping)
+        if (associationError) return unavailable(entry, associationError)
         entry = { ...entry, sourceRef: mapping.sourceRef, sourceUse: { ...mapping.sourceUse } }
       } else if (input.sourceAnchorRelationId || input.sourceUse) {
         return unavailable(entry, 'source-mapping-missing')
