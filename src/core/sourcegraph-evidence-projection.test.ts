@@ -71,6 +71,46 @@ describe('sourcegraph evidence projection', () => {
     expect(entry.rawCertainty).toBe('source-proven')
   })
 
+  it('reports an input edge that is absent from the graph instead of ignoring it', () => {
+    const result = projectSourceGraphEvidence(graph(), [
+      { edgeId: 'reads:missing', displayStatus: 'source-proven', reasonCode: 'missing-edge', evidenceRefs: [] },
+    ])
+    expect(result.status).toBe('rejected')
+    expect(result.errors).toContain('unknown-edge:reads:missing')
+  })
+
+  it('rejects a valid mapping attached to a different reads edge', () => {
+    const value = graph()
+    value.edges.push({ id: 'reads:other', from: 'file:theme', to: 'token-use:accent', kind: 'reads', certainty: 'source-proven', evidenceRefs: [], sourceUse })
+    const result = projectSourceGraphEvidence(value, [
+      { edgeId: 'reads:other', displayStatus: 'source-proven', reasonCode: 'source-anchor-validated', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'reads:other')
+    expect(entry?.displayStatus).toBe('evidence-unavailable')
+    expect(entry?.reasonCode).toBe('source-edge-mismatch')
+  })
+
+  it('rejects relation endpoint mismatch before exposing source evidence', () => {
+    const value = graph()
+    value.nodes.push({ id: 'file:other', kind: 'file', location: { path: 'src/other.css' } })
+    value.edges.push({ id: 'reads:other', from: 'file:other', to: 'token:accent', kind: 'reads', certainty: 'source-proven', evidenceRefs: [], sourceUse })
+    const result = projectSourceGraphEvidence(value, [
+      { edgeId: 'reads:other', displayStatus: 'source-proven', reasonCode: 'source-anchor-validated', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'reads:other')
+    expect(entry?.displayStatus).toBe('evidence-unavailable')
+    expect(entry?.reasonCode).toBe('source-edge-mismatch')
+  })
+
+  it('rejects evidence references that do not match the graph edge', () => {
+    const result = projectSourceGraphEvidence(graph(), [
+      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'wrong-evidence', evidenceRefs: ['other:evidence'] },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'unknown:accent')
+    expect(entry?.displayStatus).toBe('evidence-unavailable')
+    expect(entry?.reasonCode).toBe('evidence-ref-mismatch')
+  })
+
   it('rejects duplicate evidence and malformed graph inputs without mutation', () => {
     const value = graph()
     const before = JSON.stringify(value)
