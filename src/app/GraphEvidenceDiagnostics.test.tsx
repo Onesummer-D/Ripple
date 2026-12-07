@@ -29,13 +29,13 @@ describe('GraphEvidenceDiagnostics', () => {
     expect(screen.getByText(/诊断记录结构无效/)).toBeTruthy()
   })
 
-  it('requires a trusted projection before showing SOURCE-PROVEN', () => {
+  it('does not accept caller-supplied trusted projection claims', () => {
     render(<GraphEvidenceDiagnostics records={[
       { id: 'untrusted', ac: 'AC6.2', kind: 'source-use', from: 'a', to: 'b', classification: 'source-proven', evidenceState: 'complete', projectionId: 'p-1', projection: { trust: 'untrusted', projectionId: 'p-1', kind: 'fixture-projection' }, source: { path: 'a.ts', charOffset: 1, byteOffset: 2, relationId: 'rel-a', evidenceRefs: ['E-A'] } },
       { id: 'trusted', ac: 'AC6.2', kind: 'source-use', from: 'a', to: 'c', classification: 'source-proven', evidenceState: 'complete', projectionId: 'p-2', projection: { trust: 'trusted', projectionId: 'p-2', kind: 'fixture-projection' }, source: { path: 'a.ts', charOffset: 1, byteOffset: 2, relationId: 'rel-b', evidenceRefs: ['E-B'] } },
     ]} />)
     expect(screen.getByTestId('graph-evidence-status-untrusted').textContent).toContain('NOT PROVEN')
-    expect(screen.getByTestId('graph-evidence-status-trusted').textContent).toContain('SOURCE-PROVEN')
+    expect(screen.getByTestId('graph-evidence-status-trusted').textContent).toContain('NOT PROVEN')
   })
 
   it('renders all six conservative display states and explicit missing fields', () => {

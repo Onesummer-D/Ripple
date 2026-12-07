@@ -5,6 +5,15 @@ export type GraphDiagnosticKind = 'source-use' | 'consumer-pair'
 export type GraphDiagnosticEvidenceState = 'complete' | 'partial' | 'missing' | 'invalid'
 export type GraphProjectionTrust = 'trusted' | 'untrusted'
 
+export interface GraphEvidenceDiagnosticBinding {
+  id: string
+  ac: 'AC6.2' | 'AC6.4'
+  kind: 'source-use' | 'consumer-pair'
+}
+
+/** Runtime brand for the internal C-to-F adapter path; ordinary records lack it. */
+export const GRAPH_EVIDENCE_ADAPTER_BRAND = Symbol('ripple.graph-evidence.adapter')
+
 export interface GraphEvidenceProjection {
   trust: GraphProjectionTrust
   projectionId: string
@@ -16,6 +25,8 @@ export interface GraphEvidenceSource {
   charOffset?: number
   byteOffset?: number
   relationId?: string
+  sourceAnchorRelationId?: string
+  sourceRef?: string
   evidenceRefs?: string[]
 }
 
@@ -32,6 +43,7 @@ export interface GraphEvidenceRecord {
   to: string
   classification: GraphDiagnosticClassification
   evidenceState: GraphDiagnosticEvidenceState
+  diagnosticBinding?: GraphEvidenceDiagnosticBinding
   reason?: string
   source?: GraphEvidenceSource
 }
@@ -98,7 +110,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function normalizeRecord(value: unknown, index: number): GraphEvidenceRecord {
+function normalizeRecord(value: unknown, index: number, internalPath: boolean): GraphEvidenceRecord {
   if (!isRecord(value) || typeof value.id !== 'string' || (value.ac !== 'AC6.2' && value.ac !== 'AC6.4') ||
       (value.kind !== 'source-use' && value.kind !== 'consumer-pair') || typeof value.from !== 'string' || typeof value.to !== 'string') {
     return { id: `invalid-${index}`, displayId: `invalid-${index}`, ac: 'AC6.2', kind: 'source-use', from: '未知关系', to: '未知消费者', classification: 'not-proven', evidenceState: 'invalid', reason: '诊断记录结构无效，已按未证明处理。' }
@@ -111,16 +123,20 @@ function normalizeRecord(value: unknown, index: number): GraphEvidenceRecord {
     charOffset: typeof sourceValue.charOffset === 'number' && Number.isSafeInteger(sourceValue.charOffset) ? sourceValue.charOffset : undefined,
     byteOffset: typeof sourceValue.byteOffset === 'number' && Number.isSafeInteger(sourceValue.byteOffset) ? sourceValue.byteOffset : undefined,
     relationId: typeof sourceValue.relationId === 'string' ? sourceValue.relationId : undefined,
+    sourceAnchorRelationId: typeof sourceValue.sourceAnchorRelationId === 'string' ? sourceValue.sourceAnchorRelationId : undefined,
+    sourceRef: typeof sourceValue.sourceRef === 'string' ? sourceValue.sourceRef : undefined,
     evidenceRefs: Array.isArray(sourceValue.evidenceRefs) && sourceValue.evidenceRefs.every(item => typeof item === 'string') ? sourceValue.evidenceRefs as string[] : undefined,
   } : undefined
   const projection = isRecord(value.projection) && (value.projection.trust === 'trusted' || value.projection.trust === 'untrusted') && typeof value.projection.projectionId === 'string' && (value.projection.kind === 'fixture-projection' || value.projection.kind === 'sourcegraph-projection')
     ? { trust: value.projection.trust, projectionId: value.projection.projectionId, kind: value.projection.kind } as GraphEvidenceProjection : undefined
-  const proven = classification === 'source-proven' && evidenceState === 'complete' && projection?.trust === 'trusted' && Boolean(value.projectionId && source?.path && source.charOffset !== undefined && source.byteOffset !== undefined && source.relationId && source.evidenceRefs?.length)
+  const adapterPath = value && typeof value === 'object' && GRAPH_EVIDENCE_ADAPTER_BRAND in value && (value as Record<PropertyKey, unknown>)[GRAPH_EVIDENCE_ADAPTER_BRAND] === true
+  const proven = classification === 'source-proven' && evidenceState === 'complete' && (internalPath || adapterPath) && (adapterPath || projection?.trust === 'trusted') && Boolean(value.projectionId && source?.path && source.charOffset !== undefined && source.byteOffset !== undefined && source.relationId && source.evidenceRefs?.length)
   return { id: value.id, displayId: typeof value.displayId === 'string' ? value.displayId : value.id, rawRowId: typeof value.rawRowId === 'string' ? value.rawRowId : undefined, projectionId: typeof value.projectionId === 'string' ? value.projectionId : projection?.projectionId, projection, ac: value.ac, kind: value.kind, from: value.from, to: value.to, classification: proven ? classification : classification === 'source-proven' ? 'not-proven' : classification, evidenceState: proven ? evidenceState : classification === 'source-proven' && !proven ? 'invalid' : evidenceState, reason: typeof value.reason === 'string' ? value.reason : classification === 'source-proven' && !proven ? '缺少受信投影或完整来源锚点，不能标记为已证明。' : undefined, source }
 }
 
 export function GraphEvidenceDiagnostics({ records = graphEvidenceDiagnosticFixture, fixtureName = 'M3-P1 开发 Fixture · 只读诊断' }: { records?: readonly unknown[]; fixtureName?: string }) {
-  const normalized = records.map(normalizeRecord)
+  const builtInFixture = records === graphEvidenceDiagnosticFixture
+  const normalized = records.map((value, index) => normalizeRecord(value, index, builtInFixture))
   return <section className="graph-evidence-diagnostics" data-testid="graph-evidence-diagnostics" aria-labelledby="graph-evidence-diagnostics-title">
     <header className="graph-evidence-diagnostics-header"><div><span className="eyebrow">GRAPH EVIDENCE / READ ONLY</span><h2 id="graph-evidence-diagnostics-title">关系证据诊断</h2><p>逐条查看来源、证据等级和未证明原因。</p></div><span className="graph-evidence-fixture-badge">{fixtureName}</span></header>
     <p className="graph-evidence-boundary" role="note">开发 Fixture 仅用于界面预研，不构成 B v5、SourceGraph、授权或 Verification 证明；本面板没有编辑、升级证据或 Apply 操作。</p>
@@ -136,6 +152,8 @@ export function GraphEvidenceDiagnostics({ records = graphEvidenceDiagnosticFixt
         <div><dt>来源路径</dt><dd><code>{record.source?.path ?? '未提供'}</code></dd></div>
         <div><dt>字符 offset</dt><dd><code>{record.source?.charOffset ?? '未提供'}</code></dd></div>
         <div><dt>字节 offset</dt><dd><code>{record.source?.byteOffset ?? '未提供'}</code></dd></div>
+        <div><dt>sourceRef</dt><dd><code>{record.source?.sourceRef ?? '未提供'}</code></dd></div>
+        <div><dt>source anchor relation</dt><dd><code>{record.source?.sourceAnchorRelationId ?? '未提供'}</code></dd></div>
       </dl>
       <details><summary>证据引用（{record.source?.evidenceRefs?.length ?? 0}）</summary>{record.source?.evidenceRefs?.length ? <ul>{record.source.evidenceRefs.map(ref => <li key={ref}><code>{ref}</code></li>)}</ul> : <p>没有可核对的证据引用。</p>}</details>
     </article>)}</div>

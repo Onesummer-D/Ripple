@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { adaptSourceGraphEvidenceForDiagnostics, type GraphEvidenceDisplayHint } from './GraphEvidenceDiagnosticsAdapter'
-import { projectSourceGraphEvidence } from '../core/sourcegraph-evidence-projection'
+import { EVIDENCE_PROJECTION_VERSION, projectSourceGraphEvidence } from '../core/sourcegraph-evidence-projection'
 import type { GraphDigestV2 } from '../core/graph-identity-v2'
 
 const sourceUse = { path: 'src/theme.css', charOffset: 5, byteOffset: 5, offsetUnit: 'code-unit' as const }
 
-function hint(relationId: string, ac: GraphEvidenceDisplayHint['ac'], kind: GraphEvidenceDisplayHint['kind']): GraphEvidenceDisplayHint {
+function hint(relationId: string, ac: GraphEvidenceDisplayHint['ac'], kind: GraphEvidenceDisplayHint['kind'], from?: string, to?: string): GraphEvidenceDisplayHint {
   return {
     relationId, ac, kind,
-    from: relationId,
-    to: `${ac}-diagnostic`,
+    from: from ?? ({ 'reads:accent': 'file:theme', 'uses:accent': 'token-use:accent', 'unknown:accent': 'token:accent' } as Record<string, string>)[relationId],
+    to: to ?? ({ 'reads:accent': 'token-use:accent', 'uses:accent': 'token:accent', 'unknown:accent': 'token-use:accent' } as Record<string, string>)[relationId],
     rawRowId: null,
-    projectionId: `projection:${relationId}`,
+    projectionId: `${EVIDENCE_PROJECTION_VERSION}:evidence:${relationId}`,
     displayId: `ui:${relationId}`,
+    ...(relationId === 'unknown:accent' ? { diagnosticBinding: { id: 'b-v5:ac64:unknown-1', ac: 'AC6.4' as const, kind: 'consumer-pair' as const } } : {}),
   }
 }
 
@@ -45,7 +46,7 @@ describe('Graph evidence C-to-F adapter', () => {
     const projection = projectSourceGraphEvidence(value, [
       { edgeId: 'reads:accent', displayStatus: 'source-proven', reasonCode: 'source-anchor-validated', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
       { edgeId: 'uses:accent', displayStatus: 'semantic-candidate', reasonCode: 'static-owner-candidate', evidenceRefs: [] },
-      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'consumer-not-proven', evidenceRefs: ['b-v5:unknown-1'] },
+      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'consumer-not-proven', evidenceRefs: ['b-v5:unknown-1'], diagnosticBinding: { id: 'b-v5:ac64:unknown-1', ac: 'AC6.4', kind: 'consumer-pair' } },
     ])
     const result = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
       hint('reads:accent', 'AC6.2', 'source-use'),
@@ -59,11 +60,13 @@ describe('Graph evidence C-to-F adapter', () => {
     const sourceProven = result.records.find(record => record.id === 'evidence:reads:accent')!
     expect(sourceProven.ac).toBe('AC6.2')
     expect(sourceProven.rawRowId).toBeNull()
-    expect(sourceProven.projectionId).toBe('projection:reads:accent')
+    expect(sourceProven.projectionId).toBe(`${EVIDENCE_PROJECTION_VERSION}:evidence:reads:accent`)
     expect(sourceProven.displayId).toBe('ui:reads:accent')
     expect(sourceProven.identityStatus).toBe('evidence-unavailable')
     expect(sourceProven.source?.charOffset).toBe(5)
     expect(sourceProven.source?.byteOffset).toBe(5)
+    expect(sourceProven.source?.sourceRef).toBe('token-use:accent')
+    expect(sourceProven.source?.sourceAnchorRelationId).toBe('reads:accent')
     expect(sourceProven).not.toHaveProperty('trusted')
     expect(sourceProven).not.toHaveProperty('authorizationEligible')
   })
@@ -82,6 +85,28 @@ describe('Graph evidence C-to-F adapter', () => {
       ...hint('reads:accent', 'AC6.2', 'source-use'), displayId: ' ',
     }])
     expect(malformed).toEqual({ status: 'rejected', records: [], errors: ['invalid-display-hint:reads:accent'] })
+  })
+
+  it('rejects a valid relation paired with forged endpoints or projection identity', () => {
+    const value = graph()
+    const projection = projectSourceGraphEvidence(value, [])
+    const forged = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
+      hint('reads:accent', 'AC6.2', 'source-use', 'caller:fake', 'token-use:accent'),
+      hint('uses:accent', 'AC6.2', 'source-use'),
+      { ...hint('unknown:accent', 'AC6.4', 'consumer-pair'), projectionId: 'caller:projection' },
+    ])
+    expect(forged).toEqual({ status: 'rejected', records: [], errors: ['diagnostic-mapping-mismatch:reads:accent'] })
+  })
+
+  it('rejects an AC6.2 relation relabelled as an AC6.4 consumer pair without a B binding', () => {
+    const value = graph()
+    const projection = projectSourceGraphEvidence(value, [])
+    const relabelled = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
+      hint('reads:accent', 'AC6.4', 'consumer-pair'),
+      hint('uses:accent', 'AC6.2', 'source-use'),
+      hint('unknown:accent', 'AC6.4', 'consumer-pair'),
+    ])
+    expect(relabelled).toEqual({ status: 'rejected', records: [], errors: ['diagnostic-mapping-mismatch:reads:accent'] })
   })
 
   it('downgrades runtime and unavailable states instead of inventing proof', () => {

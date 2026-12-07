@@ -1,11 +1,13 @@
 import type { GraphDigestV2 } from '../core/graph-identity-v2'
 import type { SourceGraphEvidenceProjection } from '../core/sourcegraph-evidence-projection'
+import type { SourceGraphDiagnosticBinding } from '../core/sourcegraph-evidence-projection'
 import type {
   GraphDiagnosticEvidenceState,
   GraphDiagnosticKind,
   GraphDiagnosticClassification,
   GraphEvidenceRecord,
 } from './GraphEvidenceDiagnostics'
+import { GRAPH_EVIDENCE_ADAPTER_BRAND } from './GraphEvidenceDiagnostics'
 
 export interface GraphEvidenceDisplayHint {
   relationId: string
@@ -19,11 +21,14 @@ export interface GraphEvidenceDisplayHint {
   /** Stable C projection identity and separate UI display identity. */
   projectionId: string
   displayId: string
+  /** Explicit B diagnostic association; required for AC6.4 consumer-pair display. */
+  diagnosticBinding?: SourceGraphDiagnosticBinding
 }
 
 export type GraphEvidenceAdapterRecord = Omit<GraphEvidenceRecord, 'rawRowId'> & {
   rawRowId?: string | null
   identityStatus: 'available' | 'evidence-unavailable'
+  [GRAPH_EVIDENCE_ADAPTER_BRAND]: true
 }
 
 export interface GraphEvidenceAdapterResult {
@@ -53,6 +58,9 @@ function validHint(hint: GraphEvidenceDisplayHint): boolean {
     && text(hint.projectionId)
     && text(hint.displayId)
     && (hint.rawRowId === null || text(hint.rawRowId))
+    && (!hint.diagnosticBinding || (text(hint.diagnosticBinding.id)
+      && (hint.diagnosticBinding.ac === 'AC6.2' || hint.diagnosticBinding.ac === 'AC6.4')
+      && (hint.diagnosticBinding.kind === 'source-use' || hint.diagnosticBinding.kind === 'consumer-pair')))
 }
 
 /**
@@ -98,6 +106,30 @@ export function adaptSourceGraphEvidenceForDiagnostics(
     return { status: 'rejected', records: [], errors: [`diagnostic-mapping-missing:${missingMapping.relationId}`] }
   }
 
+  const edgeByRelation = new Map(graph.edges.map(edge => [edge.id, edge]))
+  const invalidHint = projection.entries.find(entry => {
+    const hint = hintByRelation.get(entry.relationId)
+    const edge = edgeByRelation.get(entry.relationId)
+    return !hint || !edge
+      || hint.from !== edge.from
+      || hint.to !== edge.to
+      || hint.projectionId !== entry.projectionId
+      || (hint.ac === 'AC6.4' && (!hint.diagnosticBinding || !entry.diagnosticBinding
+        || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
+        || hint.diagnosticBinding.ac !== 'AC6.4'
+        || hint.diagnosticBinding.kind !== 'consumer-pair'))
+      || (hint.kind === 'consumer-pair' && (!hint.diagnosticBinding || !entry.diagnosticBinding
+        || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
+        || hint.diagnosticBinding.kind !== 'consumer-pair'))
+      || (entry.diagnosticBinding && (!hint.diagnosticBinding
+        || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
+        || hint.diagnosticBinding.ac !== entry.diagnosticBinding.ac
+        || hint.diagnosticBinding.kind !== entry.diagnosticBinding.kind))
+  })
+  if (invalidHint) {
+    return { status: 'rejected', records: [], errors: [`diagnostic-mapping-mismatch:${invalidHint.relationId}`] }
+  }
+
   const records = projection.entries.map((entry): GraphEvidenceAdapterRecord => {
     const hint = hintByRelation.get(entry.relationId)
     if (!hint) throw new Error(`diagnostic-mapping-missing:${entry.relationId}`)
@@ -114,6 +146,8 @@ export function adaptSourceGraphEvidenceForDiagnostics(
           charOffset: entry.sourceUse.charOffset,
           byteOffset: entry.sourceUse.byteOffset,
           relationId: entry.relationId,
+          sourceAnchorRelationId: entry.sourceAnchorRelationId,
+          sourceRef: entry.sourceRef,
           evidenceRefs: [...entry.evidenceRefs],
         }
       : undefined
@@ -123,7 +157,9 @@ export function adaptSourceGraphEvidenceForDiagnostics(
       displayId: hint.displayId,
       rawRowId: hint.rawRowId,
       projectionId: hint.projectionId,
+      diagnosticBinding: entry.diagnosticBinding,
       identityStatus: hint.rawRowId === null ? 'evidence-unavailable' : 'available',
+      [GRAPH_EVIDENCE_ADAPTER_BRAND]: true,
       ac: hint.ac,
       kind: hint.kind,
       from: hint.from,
