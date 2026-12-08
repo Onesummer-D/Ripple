@@ -117,10 +117,12 @@ export function adaptSourceGraphEvidenceForDiagnostics(
       || (hint.ac === 'AC6.4' && (!hint.diagnosticBinding || !entry.diagnosticBinding
         || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
         || hint.diagnosticBinding.ac !== 'AC6.4'
-        || hint.diagnosticBinding.kind !== 'consumer-pair'))
+        || hint.diagnosticBinding.kind !== 'consumer-pair'
+        || !entry.evidenceRefs.includes(entry.diagnosticBinding.id)))
       || (hint.kind === 'consumer-pair' && (!hint.diagnosticBinding || !entry.diagnosticBinding
         || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
-        || hint.diagnosticBinding.kind !== 'consumer-pair'))
+        || hint.diagnosticBinding.kind !== 'consumer-pair'
+        || !entry.evidenceRefs.includes(entry.diagnosticBinding.id)))
       || (entry.diagnosticBinding && (!hint.diagnosticBinding
         || hint.diagnosticBinding.id !== entry.diagnosticBinding.id
         || hint.diagnosticBinding.ac !== entry.diagnosticBinding.ac

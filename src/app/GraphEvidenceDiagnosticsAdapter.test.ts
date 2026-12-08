@@ -13,7 +13,7 @@ function hint(relationId: string, ac: GraphEvidenceDisplayHint['ac'], kind: Grap
     rawRowId: null,
     projectionId: `${EVIDENCE_PROJECTION_VERSION}:evidence:${relationId}`,
     displayId: `ui:${relationId}`,
-    ...(relationId === 'unknown:accent' ? { diagnosticBinding: { id: 'b-v5:ac64:unknown-1', ac: 'AC6.4' as const, kind: 'consumer-pair' as const } } : {}),
+    ...(relationId === 'unknown:accent' ? { diagnosticBinding: { id: 'b-v5:unknown-1', ac: 'AC6.4' as const, kind: 'consumer-pair' as const } } : {}),
   }
 }
 
@@ -46,7 +46,7 @@ describe('Graph evidence C-to-F adapter', () => {
     const projection = projectSourceGraphEvidence(value, [
       { edgeId: 'reads:accent', displayStatus: 'source-proven', reasonCode: 'source-anchor-validated', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
       { edgeId: 'uses:accent', displayStatus: 'semantic-candidate', reasonCode: 'static-owner-candidate', evidenceRefs: [] },
-      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'consumer-not-proven', evidenceRefs: ['b-v5:unknown-1'], diagnosticBinding: { id: 'b-v5:ac64:unknown-1', ac: 'AC6.4', kind: 'consumer-pair' } },
+      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'consumer-not-proven', evidenceRefs: ['b-v5:unknown-1'], diagnosticBinding: { id: 'b-v5:unknown-1', ac: 'AC6.4', kind: 'consumer-pair' } },
     ])
     const result = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
       hint('reads:accent', 'AC6.2', 'source-use'),
