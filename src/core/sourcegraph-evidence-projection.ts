@@ -24,10 +24,19 @@ export interface SourceGraphEvidenceInput {
   sourceRef?: string
   sourceAnchorRelationId?: string
   sourceUse?: GraphSourceUse
+  /** Optional B diagnostic association; required before exposing consumer-pair detail. */
+  diagnosticBinding?: SourceGraphDiagnosticBinding
+}
+
+export interface SourceGraphDiagnosticBinding {
+  id: string
+  ac: 'AC6.2' | 'AC6.4'
+  kind: 'source-use' | 'consumer-pair'
 }
 
 export interface SourceGraphEvidenceDiagnostic {
   id: string
+  projectionId: string
   relationId: string
   relationKind: GraphEdge['kind']
   rawCertainty: GraphEdge['certainty']
@@ -35,7 +44,9 @@ export interface SourceGraphEvidenceDiagnostic {
   evidenceRefs: readonly string[]
   reasonCode: string
   sourceRef?: string
+  sourceAnchorRelationId?: string
   sourceUse?: GraphSourceUse
+  diagnosticBinding?: SourceGraphDiagnosticBinding
 }
 
 export interface SourceGraphEvidenceProjection {
@@ -84,6 +95,14 @@ function validSourceUse(value: unknown): value is GraphSourceUse {
     && value.offsetUnit === 'code-unit'
 }
 
+function validDiagnosticBinding(value: unknown): value is SourceGraphDiagnosticBinding {
+  return isPlainRecord(value)
+    && exactFields(value, ['id', 'ac', 'kind'])
+    && validRef(value.id)
+    && (value.ac === 'AC6.2' || value.ac === 'AC6.4')
+    && (value.kind === 'source-use' || value.kind === 'consumer-pair')
+}
+
 function sameSourceUse(left: GraphSourceUse, right: GraphSourceUse): boolean {
   return left.path === right.path
     && left.charOffset === right.charOffset
@@ -97,7 +116,7 @@ function sameRefs(left: readonly string[], right: readonly string[]): boolean {
 
 function validInput(value: unknown): value is SourceGraphEvidenceInput {
   if (!isPlainRecord(value)) return false
-  const allowed = ['edgeId', 'displayStatus', 'reasonCode', 'evidenceRefs', 'sourceRef', 'sourceAnchorRelationId', 'sourceUse']
+  const allowed = ['edgeId', 'displayStatus', 'reasonCode', 'evidenceRefs', 'sourceRef', 'sourceAnchorRelationId', 'sourceUse', 'diagnosticBinding']
   if (!Reflect.ownKeys(value).every(key => typeof key === 'string' && allowed.includes(key))) return false
   if (!('edgeId' in value) || !('displayStatus' in value) || !('reasonCode' in value) || !('evidenceRefs' in value)) return false
   if (!validRef(value.edgeId) || !DISPLAY_STATUSES.includes(value.displayStatus as EvidenceDisplayStatus) || !validRef(value.reasonCode)) return false
@@ -105,6 +124,7 @@ function validInput(value: unknown): value is SourceGraphEvidenceInput {
   if ('sourceRef' in value && !validRef(value.sourceRef)) return false
   if ('sourceAnchorRelationId' in value && !validRef(value.sourceAnchorRelationId)) return false
   if ('sourceUse' in value && !validSourceUse(value.sourceUse)) return false
+  if ('diagnosticBinding' in value && !validDiagnosticBinding(value.diagnosticBinding)) return false
   return true
 }
 
@@ -128,9 +148,16 @@ function mappingAssociatesWithEdge(graph: GraphDigestV2, edge: GraphEdge, mappin
   return undefined
 }
 
+function sourceProofEdgeError(edge: GraphEdge): string | undefined {
+  return edge.certainty === 'source-proven' && edge.kind !== 'reads'
+    ? 'source-proof-requires-reads'
+    : undefined
+}
+
 function baseEntry(edge: GraphEdge, input: SourceGraphEvidenceInput | undefined): SourceGraphEvidenceDiagnostic {
   return {
     id: `evidence:${edge.id}`,
+    projectionId: `${EVIDENCE_PROJECTION_VERSION}:evidence:${edge.id}`,
     relationId: edge.id,
     relationKind: edge.kind,
     rawCertainty: edge.certainty,
@@ -138,7 +165,9 @@ function baseEntry(edge: GraphEdge, input: SourceGraphEvidenceInput | undefined)
     evidenceRefs: [...(input?.evidenceRefs ?? edge.evidenceRefs)],
     reasonCode: input?.reasonCode ?? 'evidence-input-missing',
     ...(input?.sourceRef ? { sourceRef: input.sourceRef } : {}),
+    ...(input?.sourceAnchorRelationId ? { sourceAnchorRelationId: input.sourceAnchorRelationId } : {}),
     ...(input?.sourceUse ? { sourceUse: { ...input.sourceUse } } : {}),
+    ...(input?.diagnosticBinding ? { diagnosticBinding: { ...input.diagnosticBinding } } : {}),
   }
 }
 
@@ -182,6 +211,8 @@ export function projectSourceGraphEvidence(graph: GraphDigestV2, inputs: readonl
       if (!input) return entry
       if (!statusMatchesCertainty(input.displayStatus, edge.certainty)) return unavailable(entry, 'certainty-mismatch')
       if (!sameRefs(input.evidenceRefs, edge.evidenceRefs)) return unavailable(entry, 'evidence-ref-mismatch')
+      const sourceProofError = sourceProofEdgeError(edge)
+      if (sourceProofError) return unavailable(entry, sourceProofError)
 
       const mapping = mappingForSourceRef(mappings, input.sourceRef)
       if (input.displayStatus === 'source-proven' && !mapping) return unavailable(entry, 'source-mapping-missing')
@@ -191,7 +222,13 @@ export function projectSourceGraphEvidence(graph: GraphDigestV2, inputs: readonl
         if (!input.sourceUse || !sameSourceUse(input.sourceUse, mapping.sourceUse)) return unavailable(entry, 'source-offset-mismatch')
         const associationError = mappingAssociatesWithEdge(graph, edge, mapping)
         if (associationError) return unavailable(entry, associationError)
-        entry = { ...entry, sourceRef: mapping.sourceRef, sourceUse: { ...mapping.sourceUse } }
+        entry = {
+          ...entry,
+          sourceRef: mapping.sourceRef,
+          sourceAnchorRelationId: mapping.sourceAnchorRelationId,
+          sourceUse: { ...mapping.sourceUse },
+          ...(input.diagnosticBinding ? { diagnosticBinding: { ...input.diagnosticBinding } } : {}),
+        }
       } else if (input.sourceAnchorRelationId || input.sourceUse) {
         return unavailable(entry, 'source-mapping-missing')
       }
