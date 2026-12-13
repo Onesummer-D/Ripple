@@ -89,7 +89,11 @@ describe('Graph evidence C-to-F adapter', () => {
 
   it('discards caller row IDs and keeps the adapter identity unavailable', () => {
     const value = graph()
-    const projection = projectSourceGraphEvidence(value, [])
+    const projection = projectSourceGraphEvidence(value, [
+      { edgeId: 'reads:accent', displayStatus: 'source-proven', reasonCode: 'source-anchor-validated', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
+      { edgeId: 'uses:accent', displayStatus: 'semantic-candidate', reasonCode: 'candidate', evidenceRefs: [] },
+      { edgeId: 'unknown:accent', displayStatus: 'unknown', reasonCode: 'consumer-not-proven', evidenceRefs: ['b-v5:unknown-1'], diagnosticBinding: { id: 'b-v5:unknown-1', ac: 'AC6.4', kind: 'consumer-pair' } },
+    ])
     const result = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
       { ...hint('reads:accent', 'AC6.2', 'source-use'), rawRowId: 'caller-forged-row' },
       hint('uses:accent', 'AC6.2', 'source-use'),
