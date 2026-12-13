@@ -87,6 +87,19 @@ describe('Graph evidence C-to-F adapter', () => {
     expect(malformed).toEqual({ status: 'rejected', records: [], errors: ['invalid-display-hint:reads:accent'] })
   })
 
+  it('discards caller row IDs and keeps the adapter identity unavailable', () => {
+    const value = graph()
+    const projection = projectSourceGraphEvidence(value, [])
+    const result = adaptSourceGraphEvidenceForDiagnostics(value, projection, [
+      { ...hint('reads:accent', 'AC6.2', 'source-use'), rawRowId: 'caller-forged-row' },
+      hint('uses:accent', 'AC6.2', 'source-use'),
+      hint('unknown:accent', 'AC6.4', 'consumer-pair'),
+    ])
+    expect(result.status).toBe('ok')
+    expect(result.records.every(record => record.rawRowId === null)).toBe(true)
+    expect(result.records.every(record => record.identityStatus === 'evidence-unavailable')).toBe(true)
+  })
+
   it('rejects a valid relation paired with forged endpoints or projection identity', () => {
     const value = graph()
     const projection = projectSourceGraphEvidence(value, [])

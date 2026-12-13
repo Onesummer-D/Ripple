@@ -7,7 +7,7 @@ import type {
   GraphDiagnosticClassification,
   GraphEvidenceRecord,
 } from './GraphEvidenceDiagnostics'
-import { GRAPH_EVIDENCE_ADAPTER_BRAND } from './GraphEvidenceDiagnostics'
+import { registerInternalAdapterRecord } from './GraphEvidenceDiagnostics'
 
 export interface GraphEvidenceDisplayHint {
   relationId: string
@@ -28,7 +28,6 @@ export interface GraphEvidenceDisplayHint {
 export type GraphEvidenceAdapterRecord = Omit<GraphEvidenceRecord, 'rawRowId'> & {
   rawRowId?: string | null
   identityStatus: 'available' | 'evidence-unavailable'
-  [GRAPH_EVIDENCE_ADAPTER_BRAND]: true
 }
 
 export interface GraphEvidenceAdapterResult {
@@ -157,11 +156,10 @@ export function adaptSourceGraphEvidenceForDiagnostics(
     return {
       id: entry.id,
       displayId: hint.displayId,
-      rawRowId: hint.rawRowId,
+      rawRowId: null,
       projectionId: hint.projectionId,
       diagnosticBinding: entry.diagnosticBinding,
-      identityStatus: hint.rawRowId === null ? 'evidence-unavailable' : 'available',
-      [GRAPH_EVIDENCE_ADAPTER_BRAND]: true,
+      identityStatus: 'evidence-unavailable',
       ac: hint.ac,
       kind: hint.kind,
       from: hint.from,
@@ -172,6 +170,8 @@ export function adaptSourceGraphEvidenceForDiagnostics(
       source,
     }
   })
+
+  records.forEach(registerInternalAdapterRecord)
 
   return { status: 'ok', records, errors: [] }
 }
