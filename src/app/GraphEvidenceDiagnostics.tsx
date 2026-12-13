@@ -11,9 +11,8 @@ export interface GraphEvidenceDiagnosticBinding {
   kind: 'source-use' | 'consumer-pair'
 }
 
-/** Runtime brand for the internal C-to-F adapter path; ordinary records lack it. */
-const internalAdapterRecords = new WeakSet<object>()
-export function registerInternalAdapterRecord(record: object): void { internalAdapterRecords.add(record) }
+/** Read-only view of the adapter-owned registry. Registration stays inside the adapter module. */
+import { isInternalAdapterRecord } from './GraphEvidenceDiagnosticsAdapter'
 
 export interface GraphEvidenceProjection {
   trust: GraphProjectionTrust
@@ -130,7 +129,7 @@ function normalizeRecord(value: unknown, index: number, internalPath: boolean): 
   } : undefined
   const projection = isRecord(value.projection) && (value.projection.trust === 'trusted' || value.projection.trust === 'untrusted') && typeof value.projection.projectionId === 'string' && (value.projection.kind === 'fixture-projection' || value.projection.kind === 'sourcegraph-projection')
     ? { trust: value.projection.trust, projectionId: value.projection.projectionId, kind: value.projection.kind } as GraphEvidenceProjection : undefined
-  const adapterPath = value !== null && typeof value === 'object' && internalAdapterRecords.has(value)
+  const adapterPath = value !== null && typeof value === 'object' && isInternalAdapterRecord(value)
   const proven = classification === 'source-proven' && evidenceState === 'complete' && (internalPath || adapterPath) && (adapterPath || projection?.trust === 'trusted') && Boolean(value.projectionId && source?.path && source.charOffset !== undefined && source.byteOffset !== undefined && source.relationId && source.evidenceRefs?.length)
   return { id: value.id, displayId: typeof value.displayId === 'string' ? value.displayId : value.id, rawRowId: typeof value.rawRowId === 'string' ? value.rawRowId : undefined, projectionId: typeof value.projectionId === 'string' ? value.projectionId : projection?.projectionId, projection, ac: value.ac, kind: value.kind, from: value.from, to: value.to, classification: proven ? classification : classification === 'source-proven' ? 'not-proven' : classification, evidenceState: proven ? evidenceState : classification === 'source-proven' && !proven ? 'invalid' : evidenceState, reason: typeof value.reason === 'string' ? value.reason : classification === 'source-proven' && !proven ? '缺少受信投影或完整来源锚点，不能标记为已证明。' : undefined, source }
 }

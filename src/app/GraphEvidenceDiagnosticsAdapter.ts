@@ -7,7 +7,8 @@ import type {
   GraphDiagnosticClassification,
   GraphEvidenceRecord,
 } from './GraphEvidenceDiagnostics'
-import { registerInternalAdapterRecord } from './GraphEvidenceDiagnostics'
+const internalAdapterRecords = new WeakSet<object>()
+export function isInternalAdapterRecord(record: object): boolean { return internalAdapterRecords.has(record) }
 
 export interface GraphEvidenceDisplayHint {
   relationId: string
@@ -171,7 +172,7 @@ export function adaptSourceGraphEvidenceForDiagnostics(
     }
   })
 
-  records.forEach(registerInternalAdapterRecord)
+  records.forEach(record => internalAdapterRecords.add(record))
 
   return { status: 'ok', records, errors: [] }
 }

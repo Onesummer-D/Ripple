@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adaptSourceGraphEvidenceForDiagnostics, type GraphEvidenceDisplayHint } from './GraphEvidenceDiagnosticsAdapter'
+import * as adapterModule from './GraphEvidenceDiagnosticsAdapter'
 import { EVIDENCE_PROJECTION_VERSION, projectSourceGraphEvidence } from '../core/sourcegraph-evidence-projection'
 import type { GraphDigestV2 } from '../core/graph-identity-v2'
 
@@ -41,6 +42,9 @@ function graph(): GraphDigestV2 {
 }
 
 describe('Graph evidence C-to-F adapter', () => {
+  it('does not expose a caller registration entry point', () => {
+    expect('registerInternalAdapterRecord' in adapterModule).toBe(false)
+  })
   it('preserves three identities and explicit AC mappings without adding trust', () => {
     const value = graph()
     const projection = projectSourceGraphEvidence(value, [
