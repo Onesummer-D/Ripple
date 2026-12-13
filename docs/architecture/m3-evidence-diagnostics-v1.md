@@ -56,11 +56,20 @@ AC6.4 在 B 当前材料没有冻结逐条分类闭集。没有 A/B 会签前，
 
 | 文件 | SHA-256 | 可用内容 | 限制 |
 | --- | --- | --- | --- |
-| `b11-v5-final34d2.json` | `859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a` | AC6.2 detail、AC6.4 anchored/uncovered pair 数组、Graph 状态 | AC6.2 没有 123 条独立 row ID 清单；AC6.4 pair 对象没有 B 原始 row ID 字段 |
+| `b11-v5-final34d2.json` | LF SHA-256 `859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a`；Git blob `1bdc151924620997aa8fcf67372289b59b49665d` | AC6.2 `declarationSetCoverage[*].sourceUseCoverage[*]`、AC6.4 `anchoredConsumerPairs`/`uncoveredConsumerPairs`、Graph 状态 | AC6.2 和 AC6.4 都没有 B 原始 row ID；当前 CRLF checkout 字节 SHA-256 为 `a93cab1562417d3bda4c93aed8970c32440df1abd02dd2e275f27c76b1e9937e` |
 | `b11-ac64-four-pair-evidence.json` | `6ed373f5548187745d22cd71dd19fc06d1e5117ef9d7dbe03d9a626f1a80a548` | 四条 AC6.4 独立证据样本 | 仅四条样本，不能代表 147 条完整清单 |
 | `b11-v5-comparison.json` | `dee8e9a09ba830cc463ee2bd1ace0d545dce8f2e70c604a75dccd2876cf5ac1f` | B v5 对比汇总与版本比较 | 汇总材料，不替代逐条原始证据 |
 
-因此当前 D 矩阵对 AC6.2 的逐条 row 记录状态为 `evidence-unavailable`；AC6.4 可回溯 147 个 pair 对象的字段，但原始 row ID 身份为 `evidence-unavailable`。D 不把 token、文件、offset 或数组序号重新命名成原始 row ID。
+## 逐项可读取明细
+
+本轮在白名单 JSON 中直接嵌入只读明细，不新增第三个文件：
+
+- AC6.2 从 `declarationSetCoverage[*].sourceUseCoverage[*]` 展开 123 条。每条原样保留 `token`、`file`、`offset`、`byteOffset`、`selector`、`covered`，并带有 `sourcePath` 和可复算的 `sourcePointer`。`rowId` 固定为 `null`，因为 B 没有原始行身份。
+- AC6.4 以 `anchoredConsumerPairs` 的 147 个对象作为主序列，原样保留每个 pair 和 `anchored`；其中 34 条为 `true`、113 条为 `false`。`uncoveredConsumerPairs` 的 113 条只作为交叉来源指针保留，不能生成第二套身份。
+- 每条明细的 `evidenceKind` 是 `coverage-detail` 或 `consumer-pair-detail`，`strictSourceProof` 固定为 `not-established`，`displayStatus` 固定为 `not-proven`。这表示可读取的覆盖/配对诊断数据，不表示 Graph 的严格来源证明。
+- `51/13/25/0` 仍只存在于汇总分类，不按明细行分配；数组索引只出现在 `sourcePointer`，不承担 row ID 语义。
+
+`machineValidation` 对源文件字节哈希、明细总数、covered/anchored 分布、必需字段、来源指针唯一性、`rowId=null` 和两组 AC6.4 交叉指针执行机器校验。当前结果为通过；这不改变 evidence-only 边界。
 
 ## 只读边界
 
@@ -70,4 +79,4 @@ C 的纯函数实现和测试由 C 独立提交；D 本分支不新增 `src/core
 
 ## 当前停点
 
-D 首批交付为分类合同和证据清单，状态为 `evidence-only / evidence-unavailable for missing row-level AC6.2 identity`。B 需要补齐原始 AC6.2 row ID、逐条来源锚点和分类理由后，D 才能生成 123 条逐项矩阵。A/B 冻结口径前，不得把汇总数字展开成 PASS 记录。
+D 当前交付为分类合同、可读取的 123 条 AC6.2 覆盖明细和 147 条 AC6.4 pair 明细，状态为 `evidence-only`。逐条 `rowId`、独立严格来源证明回执和汇总分类到具体行的归属仍为 `evidence-unavailable`。A/B 冻结口径前，不得把覆盖明细或 `anchored=true` 展开成 Candidate、Scope、Verification、Approval、Apply 或 Rollback 的授权结论。

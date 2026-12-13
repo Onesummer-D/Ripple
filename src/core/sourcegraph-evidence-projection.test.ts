@@ -49,6 +49,8 @@ describe('sourcegraph evidence projection', () => {
       ['unknown:accent', 'unknown'],
       ['uses:accent', 'semantic-candidate'],
     ])
+    expect(result.entries[0].projectionId).toBe('sourcegraph-evidence-projection/v1:evidence:reads:accent')
+    expect(result.entries[0].sourceAnchorRelationId).toBe('reads:accent')
     expect(result.entries[0].sourceUse).toEqual(sourceUse)
   })
 
@@ -134,5 +136,38 @@ describe('sourcegraph evidence projection', () => {
     const entry = result.entries.find(item => item.relationId === 'uses:accent')!
     expect(entry.displayStatus).toBe('evidence-unavailable')
     expect(entry.reasonCode).toBe('certainty-mismatch')
+  })
+
+  it('does not treat source-proven uses-token as a source-use or consumer proof', () => {
+    const value = graph()
+    value.edges[1].certainty = 'source-proven'
+    const result = projectSourceGraphEvidence(value, [
+      { edgeId: 'uses:accent', displayStatus: 'source-proven', reasonCode: 'forged-consumer-proof', evidenceRefs: [] },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'uses:accent')!
+    expect(entry.displayStatus).toBe('evidence-unavailable')
+    expect(entry.reasonCode).toBe('source-proof-requires-reads')
+  })
+
+  it('does not treat a source-proven semantic-link as a consumer-pair proof', () => {
+    const value = graph()
+    value.edges[2].certainty = 'source-proven'
+    const result = projectSourceGraphEvidence(value, [
+      { edgeId: 'unknown:accent', displayStatus: 'source-proven', reasonCode: 'forged-consumer-proof', evidenceRefs: ['b-v5:unknown-1'] },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'unknown:accent')!
+    expect(entry.displayStatus).toBe('evidence-unavailable')
+    expect(entry.reasonCode).toBe('source-proof-requires-reads')
+  })
+
+  it('preserves source anchor identity separately from the current relation', () => {
+    const result = projectSourceGraphEvidence(graph(), [
+      { edgeId: 'uses:accent', displayStatus: 'semantic-candidate', reasonCode: 'candidate', evidenceRefs: [], sourceRef: 'token-use:accent', sourceAnchorRelationId: 'reads:accent', sourceUse },
+    ])
+    const entry = result.entries.find(item => item.relationId === 'uses:accent')!
+    expect(entry.relationId).toBe('uses:accent')
+    expect(entry.sourceAnchorRelationId).toBe('reads:accent')
+    expect(entry.sourceRef).toBe('token-use:accent')
+    expect(entry.displayStatus).toBe('semantic-candidate')
   })
 })
