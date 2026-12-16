@@ -4,10 +4,10 @@
     "path": "docs/acceptance/2026-10-30/acp6-b11-static-owner/b11-v5-final34d2.json",
     "expectedSha256": "859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a",
     "actualSha256": "859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a",
-    "digestMatched": true,
+    "sourceArchiveShaMatched": true,
     "parseError": null,
-    "sourceDigest": null,
-    "sourceDigestMatched": "not-present-in-D-matrix"
+    "graphSourceDigest": null,
+    "graphSourceDigestMatch": "unavailable-in-D-matrix"
   },
   "distinctions": {
     "sourcePointerMatch": "archive pointer resolves to an existing B entry",
@@ -3298,7 +3298,7 @@
     }
   ],
   "summary": {
-    "sourceDigestMatched": true,
+    "sourceArchiveShaMatched": true,
     "sourceParseSucceeded": true,
     "allPointersMatched": true,
     "allPointersUnique": true,
