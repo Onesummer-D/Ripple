@@ -138,7 +138,7 @@ export function auditEvidenceMatrix({ sourceBytes, sourceText, matrix }) {
     counts,
     rows,
     summary: {
-      sourceDigestMatched: sourceSha256 === EXPECTED_B_V5_SHA256,
+      sourceArchiveShaMatched: sourceSha256 === EXPECTED_B_V5_SHA256,
       sourceParseSucceeded: sourceParseError === null,
       allPointersMatched,
       allPointersUnique,
@@ -165,7 +165,7 @@ if (invokedPath === fileURLToPath(import.meta.url)) {
   try {
     const report = await runSourcePointerAudit(process.argv[2] ? path.resolve(process.argv[2]) : process.cwd())
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`)
-    if (!report.summary.sourceDigestMatched || !report.summary.sourceParseSucceeded || !report.summary.allPointersMatched ||
+    if (!report.summary.sourceArchiveShaMatched || !report.summary.sourceParseSucceeded || !report.summary.allPointersMatched ||
       !report.summary.allPointersUnique || !report.summary.allContentsMatched || !report.summary.allSourcePathsMatched ||
       !report.summary.allRowIdsNull || !report.summary.aggregateCountsMatched) {
       process.exitCode = 1
