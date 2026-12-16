@@ -42,7 +42,7 @@ test('reports source-pointer, content, graph-structure and trust findings separa
 test('rejects an unexpected archive digest', () => {
   const changedBytes = Buffer.from(`${sourceText} `)
   const report = run(originalMatrix, changedBytes)
-  assert.equal(report.summary.sourceDigestMatched, false)
+  assert.equal(report.source.sourceArchiveShaMatched, false)
 })
 
 test('rejects a missing or wrong-AC sourcePointer', () => {
