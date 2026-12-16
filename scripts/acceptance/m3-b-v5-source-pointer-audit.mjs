@@ -123,10 +123,10 @@ export function auditEvidenceMatrix({ sourceBytes, sourceText, matrix }) {
       path: matrix?.evidenceSources?.[0]?.path ?? B_V5_SOURCE_PATH,
       expectedSha256: EXPECTED_B_V5_SHA256,
       actualSha256: sourceSha256,
-      digestMatched: sourceSha256 === EXPECTED_B_V5_SHA256,
+      sourceArchiveShaMatched: sourceSha256 === EXPECTED_B_V5_SHA256,
       parseError: sourceParseError,
-      sourceDigest,
-      sourceDigestMatched: sourceDigest === null ? 'not-present-in-D-matrix' : 'not-comparable-in-D-audit',
+      graphSourceDigest: sourceDigest,
+      graphSourceDigestMatch: sourceDigest === null ? 'unavailable-in-D-matrix' : 'not-compared-by-D-audit',
     },
     distinctions: {
       sourcePointerMatch: 'archive pointer resolves to an existing B entry',
