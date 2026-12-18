@@ -21,7 +21,7 @@ describe('Bv5EvidenceDiagnostics', () => {
 
   it('renders summary, conservative trust boundary, and first source pointer', () => {
     render(<Bv5EvidenceDiagnostics />)
-    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-source-id')).toBe('development-fixture')
+    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-archive-verification')).toBe('preview')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/123')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/147')
     expectText(screen.getByTestId('bv5-evidence-summary'), '113')
@@ -32,9 +32,16 @@ describe('Bv5EvidenceDiagnostics', () => {
     expectText(screen.getByTestId('bv5-evidence-detail'), '未提供')
   })
 
-  it('keeps the verified archive source identifier distinct from the development fixture', () => {
-    render(<Bv5EvidenceDiagnostics sourceId="b-v5-offline-archive-verified" />)
-    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-source-id')).toBe('b-v5-offline-archive-verified')
+  it('only shows verified wording when the offline audit explicitly matches', () => {
+    render(<Bv5EvidenceDiagnostics archiveVerification="matched" />)
+    expect(screen.getByText('离线归档核验通过')).toBeTruthy()
+    expect(screen.queryByText(/尚未接入联合回放结果/)).toBeNull()
+  })
+
+  it('rejects duplicate source pointers', () => {
+    const duplicate = structuredClone(matrix) as { records: { AC6_2: { records: Array<Record<string, unknown>> } } }
+    duplicate.records.AC6_2.records[1].sourcePointer = duplicate.records.AC6_2.records[0].sourcePointer
+    expect(normalizeBv5EvidenceDataset(duplicate).status).toBe('invalid')
   })
 
   it('switches categories and keeps all 270 records browsable', () => {

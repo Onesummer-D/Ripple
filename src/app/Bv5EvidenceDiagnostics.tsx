@@ -38,6 +38,7 @@ interface DatasetResult {
   dataset?: Bv5Dataset
   error?: string
 }
+export type ArchiveVerification = 'preview' | 'matched' | 'mismatch' | 'unavailable'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -100,7 +101,8 @@ export function normalizeBv5EvidenceDataset(value: unknown): DatasetResult {
   const counts = isRecord(value.counts) ? value.counts : undefined
   const ac62Count = isRecord(counts?.AC6_2) ? counts.AC6_2 : undefined
   const ac64Count = isRecord(counts?.AC6_4) ? counts.AC6_4 : undefined
-  if (!ac62Rows || !ac64Rows || ac62Rows.some(row => !row) || ac64Rows.some(row => !row) || !isRecord(ac62Count) || !isRecord(ac64Count)) {
+  const pointers = [...(ac62Rows ?? []), ...(ac64Rows ?? [])].map(row => row?.sourcePointer)
+  if (!ac62Rows || !ac64Rows || ac62Rows.some(row => !row) || ac64Rows.some(row => !row) || new Set(pointers).size !== pointers.length || !isRecord(ac62Count) || !isRecord(ac64Count)) {
     return { status: 'invalid', error: '离线回放输入包含缺失身份或非法记录，已保守拒绝展示。' }
   }
   const records = { 'AC6.2': ac62Rows as Bv5Record[], 'AC6.4': ac64Rows as Bv5Record[] }
@@ -141,7 +143,7 @@ function formatValue(value: number | string | null | undefined): string {
   return value === undefined || value === null || value === '' ? '未提供' : String(value)
 }
 
-export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'development-fixture' }: { data?: unknown; sourceId?: string }) {
+export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'development-fixture', archiveVerification = 'preview' }: { data?: unknown; sourceId?: string; archiveVerification?: ArchiveVerification }) {
   const result = useMemo(() => normalizeBv5EvidenceDataset(data), [data])
   const [tab, setTab] = useState<Tab>('AC6.2')
   const [query, setQuery] = useState('')
@@ -149,7 +151,7 @@ export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'd
   const [selectedPointer, setSelectedPointer] = useState<string | null>(null)
 
   if (result.status === 'invalid' || !result.dataset) {
-    return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} aria-labelledby="bv5-evidence-title">
+    return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} data-archive-verification={archiveVerification} aria-labelledby="bv5-evidence-title">
       <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2></div><span className="bv5-evidence-source-badge">输入不可用</span></header>
       <p className="bv5-evidence-boundary" role="alert">{result.error ?? '回放输入不可用。'} 不根据数组下标、token 名称或 Graph edge 猜测身份。</p>
     </section>
@@ -163,8 +165,9 @@ export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'd
   })
   const selected = filtered.find(record => record.sourcePointer === selectedPointer) ?? filtered[0] ?? null
 
-  return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} aria-labelledby="bv5-evidence-title">
-    <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2><p>浏览已离线验证的 B v5 证据诊断记录，不连接 Node 回放器。</p></div><span className="bv5-evidence-source-badge">静态归档回放 · 只读</span></header>
+  const verificationLabel = archiveVerification === 'matched' ? '离线归档核验通过' : archiveVerification === 'mismatch' ? '离线归档核验失败' : archiveVerification === 'unavailable' ? '联合核验结果未提供' : '冻结 D 明细预览 · 尚未接入联合回放结果'
+  return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} data-archive-verification={archiveVerification} aria-labelledby="bv5-evidence-title">
+    <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2><p>浏览冻结 D 明细预览，不连接 Node 回放器。</p></div><span className="bv5-evidence-source-badge">{verificationLabel}</span></header>
     <p className="bv5-evidence-boundary" role="note">原始 row ID 未提供；归档内容匹配、B 内部关系结构和 SourceGraph 可信证明分开显示。当前界面不提供编辑、Apply、授权确认或证据升级。</p>
 
     <div className="bv5-evidence-summary" data-testid="bv5-evidence-summary">
