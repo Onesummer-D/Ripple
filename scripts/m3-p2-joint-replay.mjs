@@ -17,7 +17,9 @@ const dRows = new Map(d.rows.map(row => [`${row.ac}:${row.sourcePointer}`, row])
 const cRows = new Map(c.records.map(row => [`${row.ac}:${row.sourcePointer}`, row]))
 const keys = [...dRows.keys()].sort()
 const errors = []
-for (const [name, ok] of Object.entries(d.summary)) if (ok !== true) errors.push(`d-summary-failed:${name}`)
+const requiredD = ['sourceArchiveShaMatched','sourceParseSucceeded','allPointersMatched','allPointersUnique','allContentsMatched','allSourcePathsMatched','allRowIdsNull','aggregateCountsMatched']
+for (const name of requiredD) if (d.summary[name] !== true) errors.push(`d-summary-failed:${name}`)
+if (d.summary.authorizationGranted !== false) errors.push('d-authorization-must-remain-false')
 if (c.status !== 'matched') errors.push(...c.errors, 'c-replay-rejected')
 if (keys.length !== 270 || keys.length !== cRows.size) errors.push('joint-key-count-mismatch')
 const matrixRows = [...(matrix.records?.AC6_2?.records ?? []), ...(matrix.records?.AC6_4?.records ?? [])]
