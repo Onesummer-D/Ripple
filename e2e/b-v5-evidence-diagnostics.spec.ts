@@ -13,7 +13,7 @@ for (const viewport of viewports) {
     await page.goto('/m3-b-v5-evidence-diagnostics.html')
     await expect(page.getByTestId('bv5-evidence-diagnostics')).toBeVisible()
     await expect(page.getByTestId('bv5-evidence-diagnostics')).toHaveAttribute('data-archive-verification', 'preview')
-    await expect(page.getByText(/冻结 D 明细预览/)).toBeVisible()
+    await expect(page.locator('.bv5-evidence-source-badge')).toHaveText(/冻结 D 明细预览/)
     await expect(page.getByText('真实诊断归档')).toBeVisible()
     await expect(page.getByTestId('bv5-evidence-summary')).toContainText('34/123')
     await expect(page.getByTestId('bv5-evidence-summary')).toContainText('34/147')
