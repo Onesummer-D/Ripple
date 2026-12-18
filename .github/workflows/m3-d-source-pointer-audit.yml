@@ -1,0 +1,41 @@
+name: M3 D Source Pointer Audit
+
+on:
+  pull_request:
+    paths:
+      - 'docs/acceptance/2026-10-30/acp6-b11-static-owner/b11-v5-final34d2.json'
+      - 'docs/acceptance/m3-ac62-ac64-status-matrix.json'
+      - 'scripts/acceptance/m3-b-v5-source-pointer-audit.mjs'
+      - 'scripts/acceptance/m3-b-v5-source-pointer-audit.test.mjs'
+      - '.github/workflows/m3-d-source-pointer-audit.yml'
+  push:
+    branches: ['feat/d-m3-p2-b-v5-fidelity-20261215']
+    paths:
+      - 'docs/acceptance/2026-10-30/acp6-b11-static-owner/b11-v5-final34d2.json'
+      - 'docs/acceptance/m3-ac62-ac64-status-matrix.json'
+      - 'scripts/acceptance/m3-b-v5-source-pointer-audit.mjs'
+      - 'scripts/acceptance/m3-b-v5-source-pointer-audit.test.mjs'
+      - '.github/workflows/m3-d-source-pointer-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run source pointer negative tests
+        run: node --test scripts/acceptance/m3-b-v5-source-pointer-audit.test.mjs
+      - name: Replay frozen B v5 source pointers
+        run: node scripts/acceptance/m3-b-v5-source-pointer-audit.mjs > m3-b-v5-source-pointer-audit-report.json
+      - name: Upload replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3-b-v5-source-pointer-audit
+          path: m3-b-v5-source-pointer-audit-report.json
+          if-no-files-found: error
+          retention-days: 30
