@@ -5,7 +5,7 @@ import { runSourcePointerAudit } from './acceptance/m3-b-v5-source-pointer-audit
 import { replayFrozenBv5EvidenceFiles } from '../src/core/b-v5-evidence-replay.ts'
 
 const root = process.cwd()
-const outputPath = resolve(root, 'docs/acceptance/m3-p2-joint-replay-result.json')
+const outputPath = resolve(root, 'public/m3-p2-joint-replay-result.json')
 await unlink(outputPath).catch(() => {})
 const d = await runSourcePointerAudit(root)
 const c = await replayFrozenBv5EvidenceFiles({

@@ -143,9 +143,8 @@ function formatValue(value: number | string | null | undefined): string {
   return value === undefined || value === null || value === '' ? '未提供' : String(value)
 }
 
-export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'development-fixture', archiveVerification = 'preview' }: { data?: unknown; sourceId?: string; archiveVerification?: ArchiveVerification }) {
-  // The joint A/D/C receipt contract is not wired yet. Until it exists, caller-supplied matched is preview-only.
-  const effectiveVerification: ArchiveVerification = archiveVerification === 'matched' ? 'preview' : archiveVerification
+export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'development-fixture', archiveVerification = 'preview', jointVerified = false }: { data?: unknown; sourceId?: string; archiveVerification?: ArchiveVerification; jointVerified?: boolean }) {
+  const effectiveVerification: ArchiveVerification = archiveVerification === 'matched' && !jointVerified ? 'preview' : archiveVerification
   const result = useMemo(() => normalizeBv5EvidenceDataset(data), [data])
   const [tab, setTab] = useState<Tab>('AC6.2')
   const [query, setQuery] = useState('')
@@ -167,9 +166,9 @@ export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'd
   })
   const selected = filtered.find(record => record.sourcePointer === selectedPointer) ?? filtered[0] ?? null
 
-  const verificationLabel = effectiveVerification === 'mismatch' ? '离线归档核验失败' : effectiveVerification === 'unavailable' ? '联合核验结果未提供' : '冻结 D 明细预览 · 尚未接入联合回放结果'
+  const verificationLabel = effectiveVerification === 'matched' ? '离线归档核验通过 · content-only' : effectiveVerification === 'mismatch' ? '离线归档核验失败' : effectiveVerification === 'unavailable' ? '联合核验结果未提供' : '冻结 D 明细预览 · 尚未接入联合回放结果'
   return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} data-archive-verification={effectiveVerification} aria-labelledby="bv5-evidence-title">
-    <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2><p>浏览冻结 D 明细预览，不连接 Node 回放器。</p></div><span className="bv5-evidence-source-badge">{verificationLabel}</span></header>
+    <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2><p>浏览 D/C 联合机器结果，不连接 Node 回放器。</p></div><span className="bv5-evidence-source-badge">{verificationLabel}</span></header>
     <p className="bv5-evidence-boundary" role="note">原始 row ID 未提供；归档内容匹配、B 内部关系结构和 SourceGraph 可信证明分开显示。当前界面不提供编辑、Apply、授权确认或证据升级。</p>
 
     <div className="bv5-evidence-summary" data-testid="bv5-evidence-summary">
