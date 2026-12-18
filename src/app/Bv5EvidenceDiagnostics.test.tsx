@@ -32,16 +32,28 @@ describe('Bv5EvidenceDiagnostics', () => {
     expectText(screen.getByTestId('bv5-evidence-detail'), '未提供')
   })
 
-  it('only shows verified wording when the offline audit explicitly matches', () => {
+  it('does not trust caller-supplied matched before the joint receipt contract exists', () => {
     render(<Bv5EvidenceDiagnostics archiveVerification="matched" />)
-    expect(screen.getByText('离线归档核验通过')).toBeTruthy()
-    expect(screen.queryByText(/尚未接入联合回放结果/)).toBeNull()
+    expect(screen.queryByText('离线归档核验通过')).toBeNull()
+    expect(screen.getByText(/尚未接入联合回放结果/)).toBeTruthy()
+    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-archive-verification')).toBe('preview')
   })
 
   it('rejects duplicate source pointers', () => {
     const duplicate = structuredClone(matrix) as { records: { AC6_2: { records: Array<Record<string, unknown>> } } }
     duplicate.records.AC6_2.records[1].sourcePointer = duplicate.records.AC6_2.records[0].sourcePointer
     expect(normalizeBv5EvidenceDataset(duplicate).status).toBe('invalid')
+  })
+
+  it('rejects missing pointers and content drift', () => {
+    const missing = structuredClone(matrix) as { records: { AC6_2: { records: Array<Record<string, unknown>> } } }
+    delete missing.records.AC6_2.records[0].sourcePointer
+    expect(normalizeBv5EvidenceDataset(missing).status).toBe('invalid')
+    const drifted = structuredClone(matrix) as { records: { AC6_2: { records: Array<Record<string, unknown>> } } }
+    drifted.records.AC6_2.records[0].file = 'tampered.css'
+    expect(normalizeBv5EvidenceDataset(drifted).status).toBe('ready')
+    render(<Bv5EvidenceDiagnostics data={drifted} archiveVerification="matched" />)
+    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-archive-verification')).toBe('preview')
   })
 
   it('switches categories and keeps all 270 records browsable', () => {
