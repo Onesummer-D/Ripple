@@ -21,6 +21,7 @@ describe('Bv5EvidenceDiagnostics', () => {
 
   it('renders summary, conservative trust boundary, and first source pointer', () => {
     render(<Bv5EvidenceDiagnostics />)
+    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-source-id')).toBe('development-fixture')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/123')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/147')
     expectText(screen.getByTestId('bv5-evidence-summary'), '113')
@@ -29,6 +30,11 @@ describe('Bv5EvidenceDiagnostics', () => {
     expect(screen.getByText('尚未建立', { exact: true })).toBeTruthy()
     expectText(screen.getByTestId('bv5-evidence-detail'), '/acceptance/items[id=AC6.2]')
     expectText(screen.getByTestId('bv5-evidence-detail'), '未提供')
+  })
+
+  it('keeps the verified archive source identifier distinct from the development fixture', () => {
+    render(<Bv5EvidenceDiagnostics sourceId="b-v5-offline-archive-verified" />)
+    expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-source-id')).toBe('b-v5-offline-archive-verified')
   })
 
   it('switches categories and keeps all 270 records browsable', () => {

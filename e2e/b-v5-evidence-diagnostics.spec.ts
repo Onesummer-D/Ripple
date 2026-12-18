@@ -12,6 +12,7 @@ for (const viewport of viewports) {
     await page.setViewportSize(viewport)
     await page.goto('/m3-b-v5-evidence-diagnostics.html')
     await expect(page.getByTestId('bv5-evidence-diagnostics')).toBeVisible()
+    await expect(page.getByTestId('bv5-evidence-diagnostics')).toHaveAttribute('data-source-id', 'b-v5-offline-archive-verified')
     await expect(page.getByText('真实诊断归档')).toBeVisible()
     await expect(page.getByTestId('bv5-evidence-summary')).toContainText('34/123')
     await expect(page.getByTestId('bv5-evidence-summary')).toContainText('34/147')

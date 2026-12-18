@@ -141,7 +141,7 @@ function formatValue(value: number | string | null | undefined): string {
   return value === undefined || value === null || value === '' ? '未提供' : String(value)
 }
 
-export function Bv5EvidenceDiagnostics({ data = matrix as unknown }: { data?: unknown }) {
+export function Bv5EvidenceDiagnostics({ data = matrix as unknown, sourceId = 'development-fixture' }: { data?: unknown; sourceId?: string }) {
   const result = useMemo(() => normalizeBv5EvidenceDataset(data), [data])
   const [tab, setTab] = useState<Tab>('AC6.2')
   const [query, setQuery] = useState('')
@@ -149,7 +149,7 @@ export function Bv5EvidenceDiagnostics({ data = matrix as unknown }: { data?: un
   const [selectedPointer, setSelectedPointer] = useState<string | null>(null)
 
   if (result.status === 'invalid' || !result.dataset) {
-    return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" aria-labelledby="bv5-evidence-title">
+    return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} aria-labelledby="bv5-evidence-title">
       <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2></div><span className="bv5-evidence-source-badge">输入不可用</span></header>
       <p className="bv5-evidence-boundary" role="alert">{result.error ?? '回放输入不可用。'} 不根据数组下标、token 名称或 Graph edge 猜测身份。</p>
     </section>
@@ -163,7 +163,7 @@ export function Bv5EvidenceDiagnostics({ data = matrix as unknown }: { data?: un
   })
   const selected = filtered.find(record => record.sourcePointer === selectedPointer) ?? filtered[0] ?? null
 
-  return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" aria-labelledby="bv5-evidence-title">
+  return <section className="bv5-evidence-panel" data-testid="bv5-evidence-diagnostics" data-source-id={sourceId} aria-labelledby="bv5-evidence-title">
     <header className="bv5-evidence-header"><div><span className="eyebrow">B V5 / OFFLINE READ ONLY</span><h2 id="bv5-evidence-title">真实诊断归档</h2><p>浏览已离线验证的 B v5 证据诊断记录，不连接 Node 回放器。</p></div><span className="bv5-evidence-source-badge">静态归档回放 · 只读</span></header>
     <p className="bv5-evidence-boundary" role="note">原始 row ID 未提供；归档内容匹配、B 内部关系结构和 SourceGraph 可信证明分开显示。当前界面不提供编辑、Apply、授权确认或证据升级。</p>
 
