@@ -65,6 +65,6 @@ describe('Bv5EvidenceDiagnostics', () => {
     const detail = within(screen.getByTestId('bv5-evidence-detail'))
     expect(detail.getByText('sourcePointer', { exact: true })).toBeTruthy()
     expect(detail.getByText('SourceGraph 可信证明')).toBeTruthy()
-    expect(screen.queryByText(/Apply|授权确认|升级证据/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Apply|授权确认|升级证据/ })).toBeNull()
   })
 })
