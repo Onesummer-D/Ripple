@@ -8,6 +8,7 @@ function toDataset(value: unknown): { data?: unknown; verified: boolean; error?:
   const joint = envelope.jointVerification as Record<string, unknown> | undefined
   const records = Array.isArray(envelope.records) ? envelope.records : []
   if (envelope.replayStatus !== 'matched' || joint?.status !== 'matched' || records.length !== 270) return { verified: false, error: 'D/C 联合回放未通过，已保守拒绝展示。' }
+  if (envelope.artifactSha256 !== 'a93cab1562417d3bda4c93aed8970c32440df1abd02dd2e275f27c76b1e9937e' || envelope.matrixSha256 !== '6781caedcc93ffb9155b44490b5074d9ff438a12376365cb0e40c0d8d21a182a') return { verified: false, error: '联合结果冻结输入哈希不匹配。' }
   const grouped = { AC6_2: { records: [] as unknown[] }, AC6_4: { records: [] as unknown[] } }
   const keys = new Set<string>()
   for (const item of records) {
@@ -16,6 +17,8 @@ function toDataset(value: unknown): { data?: unknown; verified: boolean; error?:
     const display = row.display
     const pointer = typeof row.sourcePointer === 'string' ? row.sourcePointer : ''
     if (!display || typeof display !== 'object' || Array.isArray(display) || !pointer) return { verified: false, error: '联合结果缺少原始展示字段。' }
+    const dAudit = row.dAudit as Record<string, unknown> | undefined
+    if (row.recordContentStatus !== 'matched' || row.sourcePointerStatus !== 'matched' || !dAudit || dAudit.sourcePointer !== pointer || dAudit.recordContentMatched !== true || dAudit.sourcePointerMatched !== true || dAudit.rowId !== null || row.originalRowId !== null) return { verified: false, error: 'D/C 逐条核验状态不匹配。' }
     const ac = row.ac === 'AC6.2' ? 'AC6_2' : row.ac === 'AC6.4' ? 'AC6_4' : undefined
     if (!ac || keys.has(`${ac}:${pointer}`)) return { verified: false, error: '联合结果存在未知或重复身份。' }
     keys.add(`${ac}:${pointer}`)
@@ -34,7 +37,7 @@ function Fixture() {
       .then(value => setState(toDataset(value)))
       .catch(error => setState({ verified: false, error: `联合结果不可用：${error instanceof Error ? error.message : String(error)}` }))
   }, [])
-  return <Bv5EvidenceDiagnostics data={state.data} sourceId="m3-p2-joint-replay" archiveVerification={state.verified ? 'matched' : 'unavailable'} jointVerified={state.verified} />
+  return <Bv5EvidenceDiagnostics data={state.data} sourceId="m3-p2-joint-replay" archiveVerification={state.verified ? 'matched' : 'unavailable'} jointVerified={state.verified} allowDefaultData={false} errorMessage={state.error} />
 }
 
 const root = document.getElementById('root')
