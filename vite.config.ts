@@ -17,6 +17,9 @@ export default defineConfig(({ command, mode }) => {
     : {
         main: resolve(__dirname, 'index.html'),
         experience: resolve(__dirname, 'experience.html'),
+        // M3-P2 诊断页必须随生产构建交付（不只依赖 Vite dev server），
+        // 否则隔离/板端验收拿不到 bv5 证据诊断入口。
+        m3Bv5EvidenceDiagnostics: resolve(__dirname, 'm3-b-v5-evidence-diagnostics.html'),
       }
 
   return {

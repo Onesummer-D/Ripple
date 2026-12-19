@@ -31,6 +31,10 @@ jobs:
       - name: Install the pinned React/Vite/Tailwind preview fixture
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix test/fixtures/react-vite-tailwind
       - run: npx playwright install --with-deps chromium
+      - name: Generate and validate M3 D/C joint replay
+        run: |
+          node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/m3-p2-joint-replay.mjs
+          node --input-type=module -e "import { readFile } from 'node:fs/promises'; const p='public/m3-p2-joint-replay-result.json'; const v=JSON.parse(await readFile(p,'utf8')); if(v.replayStatus!=='matched'||v.jointVerification?.status!=='matched'||v.records?.length!==270) throw new Error('invalid joint replay output'); console.log('joint replay records',v.records.length)"
       - run: npm run typecheck
       - name: Unit tests (the live resource snapshot probe needs real egress)
         run: npm test -- --run --no-file-parallelism
