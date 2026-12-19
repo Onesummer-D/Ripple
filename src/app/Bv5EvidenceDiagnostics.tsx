@@ -1,5 +1,6 @@
+import { toJointDataset } from './bv5JointDataset'
+import { FROZEN_B_V5_ARTIFACT_SHA256 } from '../core/b-v5-frozen-hashes'
 import { useMemo, useState } from 'react'
-import matrix from '../../docs/acceptance/m3-ac62-ac64-status-matrix.json'
 import './b-v5-evidence-diagnostics.css'
 
 type AcType = 'AC6.2' | 'AC6.4'
@@ -143,9 +144,30 @@ function formatValue(value: number | string | null | undefined): string {
   return value === undefined || value === null || value === '' ? '未提供' : String(value)
 }
 
-export function Bv5EvidenceDiagnostics({ data, sourceId = 'development-fixture', archiveVerification = 'preview', jointVerified = false, allowDefaultData = true, errorMessage }: { data?: unknown; sourceId?: string; archiveVerification?: ArchiveVerification; jointVerified?: boolean; allowDefaultData?: boolean; errorMessage?: string }) {
-  const effectiveVerification: ArchiveVerification = archiveVerification === 'matched' && !jointVerified ? 'preview' : archiveVerification
-  const result = useMemo(() => normalizeBv5EvidenceDataset(data ?? (allowDefaultData ? matrix as unknown : undefined)), [allowDefaultData, data])
+export function Bv5EvidenceDiagnostics({ data, sourceId = 'development-fixture', archiveVerification = 'preview', errorMessage }: { data?: unknown; sourceId?: string; archiveVerification?: ArchiveVerification; errorMessage?: string }) {
+  return <DiagnosticsView data={data} sourceId={sourceId} errorMessage={errorMessage}
+    verification={archiveVerification === 'matched' ? 'preview' : archiveVerification} />
+}
+
+export async function renderJointReplay(value: unknown) {
+  const result = toJointDataset(value)
+  if (!result.verified) throw new Error(result.error)
+  const records = (value as {records: unknown[]}).records
+  const bytes = new TextEncoder().encode(JSON.stringify(records))
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+    byte => byte.toString(16).padStart(2, '0')).join('')
+  // Frozen LF and CRLF artifact bytes give different C replay IDs.
+  const expected = (value as {artifactSha256:string}).artifactSha256 === FROZEN_B_V5_ARTIFACT_SHA256[0]
+    ? 'c3d2d82396ee5874ff7b6767ff0480159179dc0150ece8e66ae4f4aa27ea2dd5'
+    : '33f830f5d2d68a1093df9928a05ca9647ead0d077a27d6091bac0b20d6a980ab'
+  if (digest !== expected) throw new Error('联合记录内容摘要不匹配。')
+  return <DiagnosticsView data={result.data} sourceId="m3-p2-joint-replay" verification="matched" />
+}
+
+function DiagnosticsView({ data, sourceId, errorMessage, verification: effectiveVerification }: {
+  data: unknown; sourceId: string; errorMessage?: string; verification: ArchiveVerification
+}) {
+  const result = useMemo(() => normalizeBv5EvidenceDataset(data), [data])
   const [tab, setTab] = useState<Tab>('AC6.2')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'all' | 'covered' | 'uncovered' | 'anchored'>('all')

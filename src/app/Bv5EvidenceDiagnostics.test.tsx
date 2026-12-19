@@ -20,7 +20,7 @@ describe('Bv5EvidenceDiagnostics', () => {
   })
 
   it('renders summary, conservative trust boundary, and first source pointer', () => {
-    render(<Bv5EvidenceDiagnostics />)
+    render(<Bv5EvidenceDiagnostics data={matrix} />)
     expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-archive-verification')).toBe('preview')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/123')
     expectText(screen.getByTestId('bv5-evidence-summary'), '34/147')
@@ -33,7 +33,7 @@ describe('Bv5EvidenceDiagnostics', () => {
   })
 
   it('does not trust caller-supplied matched before the joint receipt contract exists', () => {
-    render(<Bv5EvidenceDiagnostics archiveVerification="matched" />)
+    render(<Bv5EvidenceDiagnostics data={matrix} archiveVerification="matched" />)
     expect(screen.queryByText('离线归档核验通过')).toBeNull()
     expect(screen.getByText(/尚未接入联合回放结果/)).toBeTruthy()
     expect(screen.getByTestId('bv5-evidence-diagnostics').getAttribute('data-archive-verification')).toBe('preview')
@@ -57,7 +57,7 @@ describe('Bv5EvidenceDiagnostics', () => {
   })
 
   it('switches categories and keeps all 270 records browsable', () => {
-    render(<Bv5EvidenceDiagnostics />)
+    render(<Bv5EvidenceDiagnostics data={matrix} />)
     expectText(screen.getByTestId('bv5-record-list'), '显示 123 / 123 条')
     fireEvent.click(screen.getByTestId('bv5-tab-AC6.4'))
     expectText(screen.getByTestId('bv5-record-list'), '显示 147 / 147 条')
@@ -65,7 +65,7 @@ describe('Bv5EvidenceDiagnostics', () => {
   })
 
   it('filters by file, token, component and originalStatus', () => {
-    render(<Bv5EvidenceDiagnostics />)
+    render(<Bv5EvidenceDiagnostics data={matrix} />)
     const search = screen.getByTestId('bv5-search')
     const list = () => screen.getByTestId('bv5-record-list')
     fireEvent.change(search, { target: { value: 'footer.css' } })
@@ -85,7 +85,7 @@ describe('Bv5EvidenceDiagnostics', () => {
   })
 
   it('exposes details through row selection without edit or authorization controls', () => {
-    render(<Bv5EvidenceDiagnostics />)
+    render(<Bv5EvidenceDiagnostics data={matrix} />)
     screen.getAllByTestId('bv5-evidence-row')[1].click()
     const detail = within(screen.getByTestId('bv5-evidence-detail'))
     expect(detail.getByText('sourcePointer', { exact: true })).toBeTruthy()

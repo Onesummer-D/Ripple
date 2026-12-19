@@ -9,15 +9,8 @@ const EXPECTED_GENERATOR = 'scripts/b-css-token-probe.mjs (v5)'
 const EXPECTED_MATRIX_VERSION = 'm3-evidence-diagnostics/v1'
 const EXPECTED_MATRIX_BASELINE = 'd066bf8044166faf0ca0b063ed1bdc9d2825e2aa'
 
-export const FROZEN_B_V5_ARTIFACT_SHA256 = Object.freeze([
-  '859d74b78613865d7757deff4f87e7c5fb3ac345d1046466fd8956e2753c853a',
-  'a93cab1562417d3bda4c93aed8970c32440df1abd02dd2e275f27c76b1e9937e',
-] as const)
-
-export const FROZEN_M3_EVIDENCE_MATRIX_SHA256 = Object.freeze([
-  '5e0a74fa1436850f2a92639bda5e55486750c6a58a9fff10b2cd989744a97c4c',
-  '6781caedcc93ffb9155b44490b5074d9ff438a12376365cb0e40c0d8d21a182a',
-] as const)
+import { FROZEN_B_V5_ARTIFACT_SHA256, FROZEN_M3_EVIDENCE_MATRIX_SHA256 } from './b-v5-frozen-hashes'
+export { FROZEN_B_V5_ARTIFACT_SHA256, FROZEN_M3_EVIDENCE_MATRIX_SHA256 }
 
 type JsonRecord = Record<string, unknown>
 type AcType = 'AC6.2' | 'AC6.4'
