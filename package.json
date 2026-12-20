@@ -13,24 +13,34 @@
     "smoke:static": "node scripts/static-acceptance.mjs",
     "acceptance:phase4": "node scripts/phase4-acceptance.mjs",
     "acceptance:phase5": "node scripts/phase5-acceptance.mjs",
+    "acceptance:codescandy": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/agent-c-codescandy-probe.mjs",
     "preview:static": "node scripts/preview-server.mjs",
-    "acceptance:runtime-node": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/runtime-smoke.mjs"
+    "acceptance:runtime-node": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/runtime-smoke.mjs",
+    "build:demo-static": "vite build --mode demo-static && node scripts/package-demo-static.mjs",
+    "fixtures:visual-evidence": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/generate-visual-evidence-fixtures.mjs",
+    "trial:visual-evidence": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/visual-evidence-real-trial.mjs",
+    "trial:visual-vite": "node --experimental-transform-types --loader ./scripts/ts-extension-loader.mjs scripts/visual-evidence-vite-trial.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
+    "postcss": "^8.5.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",
     "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.3.4",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^25.0.1",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "react-router-dom": "^7.18.5",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^3.2.7"
+    "vite": "^6.4.5",
+    "vitest": "^4.1.12"
   }
 }

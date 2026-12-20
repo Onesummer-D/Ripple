@@ -1,0 +1,10 @@
+# E visual-evidence fixtures are byte-compared and SHA-256 manifest pinned.
+# Never convert line endings for them (Windows autocrlf must not rewrite JSON).
+test/fixtures/visual-evidence/** -text
+
+# M3-P2 frozen replay inputs are SHA-256 pinned inside the joint replay envelope.
+# Never convert line endings for them: Windows autocrlf would rewrite CRLF and
+# change artifactSha256/matrixSha256 between local regeneration and Linux CI.
+docs/acceptance/2026-10-30/acp6-b11-static-owner/b11-v5-final34d2.json -text
+docs/acceptance/m3-ac62-ac64-status-matrix.json -text
+public/m3-p2-joint-replay-result.json -text
