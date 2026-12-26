@@ -20,6 +20,13 @@ async function openExperience(page: Page, url = '/experience.html') {
 
 test.beforeEach(() => { consoleErrors.length = 0 })
 
+test('experience title identifies the active adapter', async ({ page }) => {
+  for (const [query, label] of [['', '演示'], ['?adapter=other', '演示'], ['?adapter=real', '真实工程'], ['?adapter=real-stub', '测试模式']]) {
+    await openExperience(page, '/experience.html' + query)
+    await expect(page).toHaveTitle('Ripple 体验工作台 · ' + label)
+  }
+})
+
 test('初始页面：工程状态、页面导航、画布与演示来源说明', async ({ page }) => {
   await openExperience(page)
   await expect(page.getByTestId('project-status')).toContainText('工程就绪')
