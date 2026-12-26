@@ -111,6 +111,78 @@ describe('Read-only project analysis', () => {
     expect(readOnly.queryByText('暂无保存记录。')).toBeNull()
   })
 
+  it.each(['late success', 'late failure', 'switch during capture', 'switch during refresh', 'reanalyze during refresh'])('isolates %s', async scenario => {
+    const pending = deferred()
+    const switchProject = scenario.startsWith('switch')
+    const refresh = scenario.endsWith('refresh')
+    let reads = 0
+    let saves = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/capture')) {
+        if (++saves === 1 && !refresh) return pending.promise
+        return Response.json({ recordId: 'saved' })
+      }
+      if (url.includes('read-only-history?')) {
+        if (++reads === 2 && refresh) return pending.promise
+        return Response.json({ schemaVersion: 'ripple/read-only-analysis-history/v1', projectId: new URL(url, 'http://localhost').searchParams.get('projectId'), records: [] })
+      }
+      return Response.json(summary)
+    }))
+    const panel = (projectId: string) => <ReadOnlyAnalysisPanel projectId={projectId} sourceDigest={sourceDigest} opening={false} />
+    const view = render(panel(summary.projectId))
+    const analyze = async () => {
+      fireEvent.click(screen.getByRole('button', { name: '运行只读分析' }))
+      expect(screen.queryByTestId('read-only-history-saved')).toBeNull()
+      await screen.findByRole('heading', { name: /内容摘要/ })
+    }
+    await analyze()
+    fireEvent.click(screen.getByRole('button', { name: '保存分析记录' }))
+    if (refresh) await screen.findByTestId('read-only-history-saved')
+    if (switchProject) view.rerender(panel('project:two'))
+    else await analyze()
+    await screen.findByText('暂无保存记录。')
+    const before = reads
+    await act(async () => {
+      pending.resolve(Response.json({}, { status: scenario === 'late failure' || refresh ? 409 : 201 }))
+      await pending.promise
+    })
+    expect(reads).toBe(before)
+    expect(screen.queryByTestId('read-only-history-error')).toBeNull()
+    expect(screen.queryByTestId('read-only-history-saved')).toBeNull()
+    if (!switchProject) {
+      fireEvent.click(screen.getByRole('button', { name: '保存分析记录' }))
+      await screen.findByTestId('read-only-history-saved')
+    }
+  })
+
+  it('clears saved feedback while reanalysis is pending and restores it only after another save', async () => {
+    const next = deferred()
+    let first = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('read-only-history?')) return Response.json({
+        schemaVersion: 'ripple/read-only-analysis-history/v1', projectId: summary.projectId, records: [],
+      })
+      if (url.endsWith('/capture')) return Response.json({ recordId: 'saved' })
+      if (!first) return next.promise
+      first = false
+      return Response.json(summary)
+    }))
+    render(<ReadOnlyAnalysisPanel projectId={summary.projectId} sourceDigest={sourceDigest} opening={false} />)
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    click('运行只读分析')
+    await screen.findByRole('heading', { name: /内容摘要/ })
+    click('保存分析记录')
+    await screen.findByTestId('read-only-history-saved')
+    await waitFor(() => expect((screen.getByRole('button', { name: '保存分析记录' }) as HTMLButtonElement).disabled).toBe(false))
+    click('运行只读分析')
+    expect(screen.queryByTestId('read-only-history-saved')).toBeNull()
+    next.resolve(Response.json(summary))
+    await screen.findByRole('heading', { name: /内容摘要/ })
+    expect(screen.queryByTestId('read-only-history-saved')).toBeNull()
+    click('保存分析记录')
+    await screen.findByTestId('read-only-history-saved')
+  })
+
   it('captures trusted history and compares two immutable records locally', async () => {
     const records = [
       { schemaVersion: 'ripple/read-only-analysis-history/v1', recordId: 'record-b', capturedAt: '2026-11-25T01:00:00Z', projectId: 'project:one', repository: 'fixture/repo', gitHead: 'b'.repeat(40), rootTree: '2'.repeat(40), sourceDigest: 'c'.repeat(64), graphDigest: 'd'.repeat(64), mappingCount: 4, unresolvedCount: 1, hostReceiptStatus: 'verified', producerEvidenceStatus: 'available-producer-evidence' },

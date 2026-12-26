@@ -24,6 +24,9 @@ const adapter = staticDemo
       ? createRealAdapter({ projectRoot: params.get('project') ?? undefined, restorePersistedCandidate: true })
       : createDemoAdapter()
 
+const mode = adapter.provenance === 'demo' ? '演示' : adapterParam === 'real-stub' ? '测试模式' : '真实工程'
+document.title = 'Ripple 体验工作台 · ' + mode
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ExperienceWorkbench adapter={adapter} />

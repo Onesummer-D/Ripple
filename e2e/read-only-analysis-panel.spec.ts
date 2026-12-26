@@ -117,6 +117,7 @@ test('the workbench renders a real read-only summary and reports evidence failur
     const firstCapture = page.waitForResponse(res => new URL(res.url()).pathname === '/__ripple/api/project/read-only-history/capture')
     await page.getByRole('button', { name: '保存分析记录' }).click()
     expect((await firstCapture).status()).toBe(201)
+    await expect(panel.getByTestId('read-only-history-saved')).toBeVisible()
     await page.getByRole('button', { name: '刷新历史' }).click()
     await expect(panel.locator('.read-only-analysis-history-item')).toHaveCount(1)
 
@@ -124,6 +125,8 @@ test('the workbench renders a real read-only summary and reports evidence failur
     commitProject(registered.checkoutRoot)
     const drift = await runAnalysis(page)
     expect(drift.status()).toBe(409)
+    await expect(panel.getByTestId('read-only-history-saved')).toHaveCount(0)
+    await expect(panel.locator('.read-only-analysis-history-item')).toHaveCount(1)
     expect((await drift.json()).code).toBe('project-drift')
     await expect(panel.getByRole('alert')).toContainText('project-drift')
     await expect(panel.getByRole('heading', { name: '来源证明' })).toHaveCount(0)

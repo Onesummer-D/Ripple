@@ -88,10 +88,12 @@ export function ReadOnlyAnalysisPanel({ projectId, sourceDigest, opening }: {
   const [selected, setSelected] = useState<string[]>([])
   const active = useRef<AbortController | null>(null)
   const historyRequest = useRef<AbortController | null>(null)
+  const capture = useRef<AbortController | null>(null)
   const historyGeneration = useRef(0)
   const title = useId()
-  async function loadHistory(signal?: AbortSignal, expectedGeneration = historyGeneration.current) {
-    if (!signal?.aborted && expectedGeneration === historyGeneration.current) setHistoryLoading(true)
+  async function loadHistory(signal?: AbortSignal) {
+    const expectedGeneration = ++historyGeneration.current
+    setHistoryLoading(true)
     try {
       const response = await fetch('/__ripple/api/project/read-only-history?projectId=' + encodeURIComponent(projectId) + '&limit=100', { signal })
       const body: unknown = await response.json().catch(() => undefined)
@@ -103,7 +105,7 @@ export function ReadOnlyAnalysisPanel({ projectId, sourceDigest, opening }: {
       setHistory(readHistory(body, projectId))
       setHistoryError('')
     } catch (error) {
-      if (signal?.aborted) return
+      if (signal?.aborted || expectedGeneration !== historyGeneration.current) return
       const message = error instanceof Error ? error.message : '历史读取失败。'
       setHistoryError(errors[message] || message)
     } finally {
@@ -121,15 +123,27 @@ export function ReadOnlyAnalysisPanel({ projectId, sourceDigest, opening }: {
     setHistoryLoading(true)
     setHistoryError('')
     setCaptureStatus('idle')
-    void loadHistory(request.signal, historyGeneration.current)
+    setHistoryBusy(false)
+    void loadHistory(request.signal)
     return () => {
       active.current?.abort()
+      active.current = null
+      capture.current?.abort()
+      capture.current = null
+      historyGeneration.current += 1
       request.abort()
       if (historyRequest.current === request) historyRequest.current = null
     }
   }, [projectId, sourceDigest])
   async function run() {
     if (active.current || opening) return
+    setCaptureStatus('idle')
+    if (capture.current) {
+      capture.current.abort()
+      capture.current = null
+      setHistoryBusy(false)
+      if (captureStatus === 'saved') setHistoryLoading(false)
+    }
     const request = new AbortController()
     active.current = request
     setState({ status: 'pending' })
@@ -154,22 +168,32 @@ export function ReadOnlyAnalysisPanel({ projectId, sourceDigest, opening }: {
     }
   }
   async function captureHistory() {
-    if (!summary) return
+    if (!summary || capture.current) return
+    const request = new AbortController()
+    capture.current = request
     setHistoryBusy(true); setHistoryError(''); setCaptureStatus('idle')
     try {
       const response = await fetch('/__ripple/api/project/read-only-history/capture', {
+        signal: request.signal,
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId }),
       })
       const body: unknown = await response.json().catch(() => undefined)
+      if (request.signal.aborted) return
       if (!response.ok) {
         const code = isRecord(body) && typeof body.code === 'string' ? body.code : ''
         throw new Error(errors[code] || '历史保存失败（HTTP ' + response.status + '）。')
       }
       setCaptureStatus('saved')
-      await loadHistory()
+      await loadHistory(request.signal)
     } catch (error) {
+      if (request.signal.aborted) return
       setHistoryError(error instanceof Error ? error.message : '历史保存失败。')
-    } finally { setHistoryBusy(false) }
+    } finally {
+      if (capture.current === request) {
+        capture.current = null
+        setHistoryBusy(false)
+      }
+    }
   }
   const summary = state.status === 'ready' ? state.summary : undefined
   const compared = selected.length === 2 ? selected.map(id => history.find(item => item.recordId === id)).filter((item): item is HistoryRecord => Boolean(item)) : []
