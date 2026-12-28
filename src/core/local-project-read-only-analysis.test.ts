@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer, type ViteDevServer } from 'vite'
@@ -14,6 +15,7 @@ import { createHostRegistryIssuerV1, type HostRegistryIssueResultV1 } from './ho
 import { localProjectApiPlugin } from './local-project-api'
 import { createReadOnlyAnalysisHistoryService } from './read-only-analysis-history'
 import { createLocalProjectReadOnlyAnalysis, type ReadOnlyAnalysisHost } from './local-project-read-only-analysis'
+import { workbenchStateRoot } from './workbench-store'
 import { analyzeProject } from './project'
 
 const urlPath = '/__ripple/api/project/read-only-analysis'
@@ -56,7 +58,13 @@ let project: ReturnType<typeof fixture>
 let drift: ReturnType<typeof fixture>
 let registry: Map<string, Registration>
 let lookups = 0
-let historyFailure: boolean | 'invalid' = false
+
+// Vite can substitute 5173 for port zero. Let Node bind an ephemeral port.
+async function listenLocal(instance: ViteDevServer) {
+  const http = instance.httpServer!
+  http.listen(0, '127.0.0.1')
+  await once(http, 'listening')
+}
 
 beforeAll(async () => {
   project = fixture('registered-project')
@@ -69,7 +77,7 @@ beforeAll(async () => {
   const broken = fixture('analysis-failure', true)
   const fixedRoot = process.env.RIPPLE_HOST_PRODUCER_FIXED_PROJECT
   const fixed = fixedRoot ? registered('test-only:webportflio', fixedRoot, 'allanhue/webportflio') : undefined
-  const fixtures = [project, missing, forged, badSignature, badPin, redirected, drift, broken, ...(fixed ? [fixed] : [])]
+  const fixtures = [project, registered('second-project', project.root), missing, forged, badSignature, badPin, redirected, drift, broken, ...(fixed ? [fixed] : [])]
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const issue = createHostRegistryIssuerV1({ projects: fixtures.map(({ root, expected }) => ({
     checkoutRoot: root, binding: expected,
@@ -105,21 +113,14 @@ beforeAll(async () => {
   symlinkSync(project.root, checkoutLink, process.platform === 'win32' ? 'junction' : 'dir')
   override(redirected.expected.projectId, { checkoutRoot: checkoutLink })
 
-  const historyStorage = createReadOnlyAnalysisHistoryService()
-  const historyService = {
-    capture: (...args: Parameters<typeof historyStorage.capture>) => historyFailure
-      ? Promise.reject(new Error(historyFailure === 'invalid' ? 'history-storage-invalid' : 'history-storage-unavailable'))
-      : historyStorage.capture(...args),
-    list: (...args: Parameters<typeof historyStorage.list>) => historyStorage.list(...args),
-  }
   server = await createServer({ configFile: false, logLevel: 'silent',
     plugins: [localProjectApiPlugin({ readOnlyAnalysisHost: { resolveProject(projectId) {
       lookups += 1
       return registry.get(projectId)
-    } }, readOnlyAnalysisHistory: historyService })],
+    } } })],
     server: { host: '127.0.0.1', port: 0 },
   })
-  await server.listen()
+  await listenLocal(server)
   origin = `http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}`
 }, 30_000)
 
@@ -137,6 +138,118 @@ async function failed(projectId: string, status: number, code: string, hostRecei
   expect(response.status).toBe(status)
   expect(await response.json()).toEqual({ code, hostReceiptStatus, producerEvidenceStatus: 'unavailable' })
 }
+
+type Failure = 'history-storage-invalid' | 'history-storage-unavailable'
+
+function gate() {
+  let open!: () => void
+  const wait = new Promise<void>(resolve => { open = resolve })
+  return { wait, open }
+}
+
+function historyScope() {
+  const previous = process.env.RIPPLE_WORKBENCH_STATE_DIR
+  const root = mkdtempSync(path.join(tmpdir(), 'ripple-http-history-'))
+  process.env.RIPPLE_WORKBENCH_STATE_DIR = root
+  const servers: ViteDevServer[] = []
+  const pending = new Set<Promise<unknown>>()
+  const releases = new Set<() => void>()
+  let closed = false
+
+  function guard() {
+    if (workbenchStateRoot() !== path.resolve(root)) throw new Error('history root escaped')
+  }
+
+  function track<T>(task: Promise<T>) {
+    pending.add(task)
+    const done = () => pending.delete(task)
+    void task.then(done, done)
+    return task
+  }
+
+  function hashes() {
+    guard()
+    return readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => createHash('sha256').update(readFileSync(path.join(entry.parentPath, entry.name))).digest('hex'))
+      .sort()
+  }
+
+  async function start(code?: Failure, paused = false) {
+    guard()
+    const storage = createReadOnlyAnalysisHistoryService()
+    const entered = gate()
+    const resume = gate()
+    releases.add(resume.open)
+    const instance = await createServer({ configFile: false, logLevel: 'silent',
+      plugins: [localProjectApiPlugin({
+        readOnlyAnalysisHost: { resolveProject: id => registry.get(id) },
+        readOnlyAnalysisHistory: {
+          capture(value) {
+            return track((async () => {
+              entered.open()
+              if (paused) await resume.wait
+              guard()
+              if (code) throw new Error(code)
+              return storage.capture(value)
+            })())
+          },
+          list(id, limit) {
+            guard()
+            return storage.list(id, limit)
+          },
+        },
+      })],
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    servers.push(instance)
+    instance.httpServer!.prependListener('request', (_req, res) => {
+      track(new Promise<void>(resolve => {
+        res.once('finish', resolve)
+        res.once('close', resolve)
+      }))
+    })
+    await listenLocal(instance)
+    const origin = 'http://127.0.0.1:' + (instance.httpServer!.address() as AddressInfo).port
+    function request(suffix: string, body?: string) {
+      if (closed) throw new Error('history scope closed')
+      return track(fetch(origin + '/__ripple/api/project/read-only-history' + suffix, {
+        method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', origin }, body,
+      }))
+    }
+    return { entered: entered.wait, release: resume.open,
+      capture: (projectId = project.expected.projectId) => request('/capture', JSON.stringify({ projectId })),
+      list: () => request('?projectId=' + encodeURIComponent(project.expected.projectId) + '&limit=100'),
+    }
+  }
+
+  async function close() {
+    closed = true
+    for (const release of releases) release()
+    // A response close does not settle an outstanding storage promise.
+    while (pending.size) await Promise.allSettled([...pending])
+    await Promise.all(servers.map(instance => instance.close()))
+    guard()
+    if (previous === undefined) delete process.env.RIPPLE_WORKBENCH_STATE_DIR
+    else process.env.RIPPLE_WORKBENCH_STATE_DIR = previous
+    rmSync(root, { recursive: true, force: true })
+    expect(existsSync(root)).toBe(false)
+    expect(pending.size).toBe(0)
+    expect(servers.every(instance => !instance.httpServer?.listening)).toBe(true)
+  }
+
+  return { hashes, close, start(code?: Failure, paused = false) {
+    if (closed) throw new Error('history scope closed')
+    return track(start(code, paused))
+  } }
+}
+
+const historyTest = it.extend<{ scope: ReturnType<typeof historyScope> }>({
+  scope: async ({}, use) => {
+    const scope = historyScope()
+    try { await use(scope) } finally { await scope.close() }
+  },
+})
 
 describe('registered read-only analysis over HTTP', () => {
   it('fails closed when the server is started without a trusted host', () => {
@@ -163,54 +276,79 @@ describe('registered read-only analysis over HTTP', () => {
     expect(git(root, 'rev-parse', 'HEAD')).toBe(expected.gitHead)
   }, 40_000)
 
-  it('captures a verified history record and reads it back through the isolated history API', async () => {
-    const capture = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
-      method: 'POST', headers: { 'content-type': 'application/json', origin },
-      body: JSON.stringify({ projectId: project.expected.projectId }),
-    })
+  historyTest('captures a verified history record and reads it back through the isolated history API', async ({ scope }) => {
+    const service = await scope.start()
+    const capture = await service.capture()
     expect(capture.status).toBe(201)
     const saved = await capture.json() as { recordId: string; deduplicated: boolean; summary: { graphDigest: string } }
     expect(saved.recordId).toMatch(/^[a-f0-9]{64}$/)
     expect(saved.deduplicated).toBe(false)
     expect(saved.summary.graphDigest).toMatch(/^[a-f0-9]{64}$/)
-    const repeat = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
-      method: 'POST', headers: { 'content-type': 'application/json', origin },
-      body: JSON.stringify({ projectId: project.expected.projectId }),
-    })
-    expect((await repeat.json()).deduplicated).toBe(true)
-    const history = await fetch(origin + `/__ripple/api/project/read-only-history?projectId=${encodeURIComponent(project.expected.projectId)}&limit=100`, { headers: { origin } })
+    const repeat = await service.capture()
+    expect(repeat.status).toBe(200)
+    expect(await repeat.json()).toMatchObject({ deduplicated: true, recordId: saved.recordId })
+    const history = await service.list()
     expect(history.status).toBe(200)
     expect((await history.json()).records).toHaveLength(1)
   }, 90_000)
 
-  it('returns only an error code for both storage conflict and unavailable failures', async () => {
-    for (const [code, status] of [['history-storage-invalid', 503], ['history-storage-unavailable', 503]] as const) {
-      historyFailure = code === 'history-storage-invalid' ? 'invalid' : true
-      try {
-        const response = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
-          method: 'POST', headers: { 'content-type': 'application/json', origin },
-          body: JSON.stringify({ projectId: project.expected.projectId }),
-        })
-        expect(response.status).toBe(status)
-        expect(await response.json()).toEqual({ code })
-      } finally {
-        historyFailure = false
-      }
-    }
+  for (const code of ['history-storage-invalid', 'history-storage-unavailable'] as const) {
+    historyTest('returns only an error code for ' + code, async ({ scope }) => {
+      const service = await scope.start(code)
+      const before = scope.hashes()
+      const response = await service.capture()
+      expect(response.status).toBe(503)
+      expect(await response.json()).toStrictEqual({ code })
+      expect(scope.hashes()).toEqual(before)
+    })
+  }
+
+  historyTest('does not leak proof fields or alter another project on storage failure', async ({ scope }) => {
+    const good = await scope.start()
+    expect((await good.capture()).status).toBe(201)
+    const before = scope.hashes()
+    expect(before).toHaveLength(1)
+    const bad = await scope.start('history-storage-unavailable')
+    const response = await bad.capture('second-project')
+    expect(response.status).toBe(503)
+    expect(await response.json()).toStrictEqual({ code: 'history-storage-unavailable' })
+    expect(scope.hashes()).toEqual(before)
   })
 
-  it('does not leak proof fields when history storage fails', async () => {
-    historyFailure = true
-    try {
-      const response = await fetch(origin + '/__ripple/api/project/read-only-history/capture', {
-        method: 'POST', headers: { 'content-type': 'application/json', origin },
-        body: JSON.stringify({ projectId: project.expected.projectId }),
-      })
-      expect(response.status).toBe(503)
-      expect(await response.json()).toEqual({ code: 'history-storage-unavailable' })
-    } finally {
-      historyFailure = false
+  it('drains paused storage on exceptional exit and restores the prior state directory', async () => {
+    const previous = process.env.RIPPLE_WORKBENCH_STATE_DIR
+    const scope = historyScope()
+    let request: Promise<Response> | undefined
+    const interrupted = async () => {
+      try {
+        const service = await scope.start('history-storage-invalid', true)
+        request = service.capture()
+        await service.entered
+        throw new Error('simulated test interruption')
+      } finally {
+        await scope.close()
+      }
     }
+    await expect(interrupted()).rejects.toThrow('simulated test interruption')
+    expect((await request)?.status).toBe(503)
+    expect(process.env.RIPPLE_WORKBENCH_STATE_DIR).toBe(previous)
+  })
+
+  historyTest('late failure cannot reset a second pending injection', async ({ scope }) => {
+    const a = await scope.start('history-storage-invalid', true)
+    const b = await scope.start('history-storage-unavailable', true)
+    const late = a.capture()
+    await a.entered
+    const next = b.capture()
+    await b.entered
+    a.release()
+    const first = await late
+    expect(first.status).toBe(503)
+    expect(await first.json()).toStrictEqual({ code: 'history-storage-invalid' })
+    b.release()
+    const second = await next
+    expect(second.status).toBe(503)
+    expect(await second.json()).toStrictEqual({ code: 'history-storage-unavailable' })
   })
 
   it('rejects method, origin, query and caller-supplied authority before registry lookup', async () => {
